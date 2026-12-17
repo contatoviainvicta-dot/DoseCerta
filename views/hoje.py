@@ -1,0 +1,113 @@
+"""Tela Hoje: rotina do dia, progresso e marcar doses."""
+from __future__ import annotations
+
+import streamlit as st
+
+from core.modelos import Dose, Medicamento, Perfil
+from core.tempo import data_extenso, hoje, saudacao
+from services.agenda import TURNOS, atrasadas, doses_do_dia, mapa_tomadas, resumo, turno_de
+from services.alertas import link_whatsapp, msg_atraso
+from services.estoque import analisar
+from services.exemplo import carregar_exemplo
+from ui.componentes import aviso, barra, chip, e, html, svg
+from ui.dialogos import novo_medicamento
+
+_ICONE_TURNO = {"Manhã": "manha", "Tarde": "tarde", "Noite": "noite"}
+
+
+def _alternar_fonte(repo, perfil: Perfil) -> None:
+    repo.salvar_perfil(fonte="padrao" if perfil.fonte == "grande" else "grande")
+
+
+def _alternar_dose(repo, dose: Dose) -> None:
+    dia = hoje()
+    if dose.tomada:
+        repo.desmarcar_dose(dose.med.id, dia, dose.horario)
+        return
+    repo.marcar_dose(dose.med.id, dia, dose.horario)
+    m = dose.med
+    depois = Medicamento(**{**m.__dict__, "estoque": max(m.estoque - m.qtd_por_dose, 0)})
+    info = analisar(depois)
+    if info.nivel == "critico":
+        st.session_state["_aviso"] = f"{m.nome}: {info.texto.split(' · ')[-1].lower()}"
+
+
+def _boas_vindas(repo) -> None:
+    with st.container(key="topo"):
+        html(f'<div class="dc dc-top"><p><b>{saudacao()}!</b></p><h1>Bem-vindo ao DoseCerta</h1>'
+             f'<p class="data">{data_extenso(hoje())}</p></div>')
+    with st.container(key="card_inicio"):
+        st.subheader("Vamos começar")
+        st.write("O DoseCerta lembra seus remédios, controla as caixas e avisa quem cuida de você.")
+        nome = st.text_input("Como podemos te chamar?", key="ini_nome", placeholder="Seu nome")
+        if st.button("Começar", type="primary", width="stretch", key="ini_comecar"):
+            repo.salvar_perfil(nome=nome.strip(), iniciado_em=hoje())
+            st.session_state["_abrir_cadastro"] = True
+            st.rerun()
+        if st.button("Ver com dados de exemplo", width="stretch", key="ini_exemplo"):
+            carregar_exemplo(repo, nome.strip())
+            st.rerun()
+
+
+def render(repo, perfil: Perfil) -> None:
+    if not perfil.iniciado_em:
+        _boas_vindas(repo)
+        return
+
+    dia = hoje()
+    meds = [Medicamento.de_dict(m) for m in repo.listar_medicamentos()]
+    doses = doses_do_dia(meds, mapa_tomadas(repo.doses_no_periodo(dia, dia)), dia)
+    feitas, total, pct = resumo(doses)
+    faltam = total - feitas
+    msg = ("Cadastre seu primeiro remédio no botão Remédio." if not total
+           else "Parabéns! Todas as doses de hoje foram tomadas." if not faltam
+           else "Falta 1 dose hoje. Você está quase lá!" if faltam == 1 else f"Faltam {faltam} doses hoje.")
+
+    with st.container(key="topo"):
+        html(f'<div class="dc dc-top"><p><b>{saudacao()}{"," if perfil.nome else ""}</b></p>'
+             f'<h1>{e(perfil.nome or "Bem-vindo")}</h1><p class="data">{data_extenso(dia)}</p>'
+             f'<div class="dc-prog"><div class="dc-row"><p class="dc-mu"><b>Progresso de hoje</b></p>{chip(f"{pct}%", "ok")}</div>'
+             f'<p class="dc-big">{feitas} de {total} doses tomadas</p>{barra(pct, rotulo="Doses tomadas hoje")}'
+             f'<p class="dc-mu" style="margin-top:.6rem">{e(msg)}</p></div></div>')
+        st.button("Aa", key="aa", help="Alternar tamanho do texto", on_click=_alternar_fonte, args=(repo, perfil))
+
+    late = atrasadas(doses)
+    if late:
+        nomes = ", ".join(f"{d.med.nome} ({d.horario})" for d in late)
+        texto = "Dose atrasada há mais de 1 hora" if len(late) == 1 else f"{len(late)} doses atrasadas há mais de 1 hora"
+        aviso(f"{texto}: {nomes}")
+        if perfil.tem_cuidador and perfil.alerta_cuidador:
+            st.link_button(f"Avisar {perfil.cuidador_primeiro_nome} no WhatsApp", type="primary", width="stretch",
+                           url=link_whatsapp(perfil.cuidador_telefone, msg_atraso(perfil, late)), icon=":material/chat:")
+
+    for turno, _ in TURNOS:
+        lista = [d for d in doses if turno_de(d.horario) == turno]
+        if not lista:
+            continue
+        html(f'<div class="dc dc-turno">{svg(_ICONE_TURNO[turno], 30)}<h2>{turno}</h2>'
+             f'<span class="dc-mu"><b>{sum(d.tomada for d in lista)} de {len(lista)}</b></span></div>')
+        for d in lista:
+            _cartao_dose(repo, d)
+
+    if not total:
+        st.write("")
+        if st.button("Adicionar meu primeiro remédio", type="primary", width="stretch", icon=":material/add:", key="primeiro"):
+            novo_medicamento(repo)
+
+    if st.button("Remédio", icon=":material/add:", type="primary", key="fab", help="Adicionar remédio"):
+        novo_medicamento(repo)
+    if st.session_state.pop("_abrir_cadastro", False):
+        novo_medicamento(repo)
+
+
+def _cartao_dose(repo, d: Dose) -> None:
+    rotulo = {"tomada": (f"Tomado às {d.tomado_em.strftime('%H:%M')}" if d.tomado_em else "Tomado", "ok"),
+              "atrasada": ("Atrasada", "bad"), "agora": ("Hora de tomar", "wa"), "pendente": ("Pendente", "")}[d.status]
+    instr = f" · <b>{e(d.med.instrucao)}</b>" if d.med.instrucao else ""
+    with st.container(key=f"dose_{d.status}_{d.chave}"):
+        html(f'<div class="dc"><div class="dc-row"><span class="dc-hora">{d.horario}</span>{chip(*rotulo)}</div>'
+             f'<p class="dc-nome">{e(d.med.nome_completo)}</p><p class="dc-mu">{e(d.med.por_dose)}{instr}</p></div>')
+        st.button("Tomado" if d.tomada else "Marcar como tomado", type="primary", width="stretch",
+                  icon=":material/check:" if d.tomada else ":material/medication:",
+                  key=f"{'ok' if d.tomada else 'tomar'}_{d.chave}", on_click=_alternar_dose, args=(repo, d),
+                  help="Toque de novo para desfazer" if d.tomada else None)

@@ -1,0 +1,102 @@
+"""Repositório em memória (modo demonstração).
+
+Usado quando o Supabase não está configurado. Os dados duram só enquanto a aba
+estiver aberta. Segue as mesmas regras do banco, inclusive o ajuste de estoque.
+"""
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+
+from core.tempo import agora, para_data, para_datetime
+from data.supabase_repo import PERFIL_PADRAO
+
+
+class MemoriaRepo:
+    def __init__(self, armazem: dict):
+        self.db = armazem
+        self.db.setdefault("perfil", dict(PERFIL_PADRAO))
+        self.db.setdefault("medicamentos", [])
+        self.db.setdefault("doses", [])
+        self.db.setdefault("sinais", [])
+
+    # ---------- perfil ----------
+    def obter_perfil(self) -> dict:
+        return dict(self.db["perfil"])
+
+    def salvar_perfil(self, **campos) -> None:
+        self.db["perfil"].update({k: (v.isoformat() if isinstance(v, date) else v) for k, v in campos.items()})
+
+    # ---------- medicamentos ----------
+    def _med(self, med_id: str) -> dict | None:
+        return next((m for m in self.db["medicamentos"] if m["id"] == med_id), None)
+
+    def listar_medicamentos(self) -> list[dict]:
+        return sorted((dict(m) for m in self.db["medicamentos"] if m.get("ativo", True)), key=lambda m: m["nome"])
+
+    def criar_medicamento(self, dados: dict) -> dict:
+        med = {"id": str(uuid.uuid4()), "ativo": True, "desde": agora().date().isoformat(), **_serial(dados)}
+        self.db["medicamentos"].append(med)
+        return dict(med)
+
+    def atualizar_medicamento(self, med_id: str, dados: dict) -> None:
+        if m := self._med(med_id):
+            m.update(_serial(dados))
+
+    def excluir_medicamento(self, med_id: str) -> None:
+        if m := self._med(med_id):
+            m["ativo"] = False
+
+    def repor_estoque(self, med_id: str, quantidade: int) -> None:
+        if m := self._med(med_id):
+            m["estoque"] += max(int(quantidade), 0)
+
+    # ---------- doses ----------
+    def doses_no_periodo(self, inicio: date, fim: date) -> list[dict]:
+        return [dict(d) for d in self.db["doses"] if inicio <= para_data(d["data"]) <= fim]
+
+    def _achar(self, med_id, dia, horario):
+        k = (med_id, dia.isoformat(), horario)
+        return next((d for d in self.db["doses"] if (d["medicamento_id"], d["data"], d["horario"]) == k), None)
+
+    def marcar_dose(self, med_id: str, dia: date, horario: str, tomado_em: datetime | None = None) -> None:
+        if self._achar(med_id, dia, horario):
+            return
+        self.db["doses"].append({"medicamento_id": med_id, "data": dia.isoformat(), "horario": horario,
+                                 "tomado_em": (tomado_em or agora()).isoformat()})
+        if m := self._med(med_id):
+            m["estoque"] = max(m["estoque"] - m.get("qtd_por_dose", 1), 0)
+
+    def desmarcar_dose(self, med_id: str, dia: date, horario: str) -> None:
+        if d := self._achar(med_id, dia, horario):
+            self.db["doses"].remove(d)
+            if m := self._med(med_id):
+                m["estoque"] += m.get("qtd_por_dose", 1)
+
+    def inserir_doses(self, linhas: list[dict]) -> None:
+        for l in linhas:
+            l = _serial(l)
+            if not self._achar(l["medicamento_id"], para_data(l["data"]), l["horario"]):
+                self.db["doses"].append(l)
+
+    # ---------- sinais vitais ----------
+    def listar_sinais(self, desde: datetime) -> list[dict]:
+        itens = [dict(s) for s in self.db["sinais"] if para_datetime(s["medido_em"]) >= desde]
+        return sorted(itens, key=lambda s: s["medido_em"], reverse=True)
+
+    def criar_sinal(self, tipo: str, valor1: int, valor2: int | None, medido_em: datetime | None = None) -> None:
+        self.db["sinais"].append({"id": str(uuid.uuid4()), "tipo": tipo, "valor1": int(valor1),
+                                  "valor2": int(valor2) if valor2 is not None else None,
+                                  "medido_em": (medido_em or agora()).isoformat()})
+
+    def excluir_sinal(self, sinal_id: str) -> None:
+        self.db["sinais"] = [s for s in self.db["sinais"] if s["id"] != sinal_id]
+
+    # ---------- manutenção ----------
+    def apagar_tudo(self) -> None:
+        self.db.clear()
+        self.__init__(self.db)
+
+
+def _serial(dados: dict) -> dict:
+    return {k: (v.isoformat() if isinstance(v, (date, datetime)) else v) for k, v in dados.items()}

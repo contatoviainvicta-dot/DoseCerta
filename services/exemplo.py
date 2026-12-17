@@ -1,0 +1,54 @@
+"""Dados de exemplo para conhecer o app."""
+from __future__ import annotations
+
+from datetime import datetime, time, timedelta
+
+from core.config import FUSO
+from core.tempo import agora, hoje, minutos
+
+
+def carregar_exemplo(repo, nome: str = "") -> None:
+    repo.apagar_tudo()
+    dia_hoje = hoje()
+    inicio = dia_hoje - timedelta(days=30)
+    base = [
+        ("Losartana", "50mg", "comprimido", ["07:00"], "Em jejum", 26, 30),
+        ("Metformina", "850mg", "comprimido", ["08:00", "13:00", "19:30"], "Após as refeições", 6, 60),
+        ("Vitamina D", "2.000 UI", "cápsula", ["14:00"], "Junto com uma refeição", 52, 60),
+        ("Sinvastatina", "20mg", "comprimido", ["21:00"], "Antes de dormir", 8, 30),
+    ]
+    meds = []
+    for nome_med, dose, un, horarios, instr, estoque, caixa in base:
+        meds.append(repo.criar_medicamento({
+            "nome": nome_med, "dose": dose, "unidade": un, "qtd_por_dose": 1, "horarios": horarios,
+            "instrucao": instr, "estoque": estoque, "caixa": caixa, "desde": inicio,
+        }))
+
+    falhas = {(2, "Metformina", "13:00"), (7, "Metformina", "19:30"), (7, "Sinvastatina", "21:00"),
+              (10, "Vitamina D", "14:00"), (15, "Metformina", "13:00"), (19, "Sinvastatina", "21:00"),
+              (22, "Metformina", "19:30"), (22, "Losartana", "07:00"), (25, "Vitamina D", "14:00"),
+              (28, "Metformina", "13:00")}
+    linhas, atual = [], agora()
+    for i in range(30, -1, -1):
+        dia = dia_hoje - timedelta(days=i)
+        for m in meds:
+            for h in m["horarios"]:
+                if (i, m["nome"], h) in falhas:
+                    continue
+                if i == 0 and (m["nome"] == "Vitamina D" or minutos(h) + 30 > atual.hour * 60 + atual.minute):
+                    continue  # hoje: só o que já passou, e a Vitamina D fica atrasada de propósito
+                hh, mm = map(int, h.split(":"))
+                tomado = datetime.combine(dia, time(hh, mm), FUSO) + timedelta(minutes=(i * 7 + mm) % 14)
+                linhas.append({"medicamento_id": m["id"], "data": dia, "horario": h, "tomado_em": tomado})
+    repo.inserir_doses(linhas)
+
+    def em(dias, h):
+        hh, mm = map(int, h.split(":"))
+        return datetime.combine(dia_hoje - timedelta(days=dias), time(hh, mm), FUSO)
+
+    repo.criar_sinal("pressao", 146, 92, em(2, "08:10"))
+    repo.criar_sinal("glicemia", 104, None, em(2, "07:45"))
+    repo.criar_sinal("glicemia", 118, None, em(1, "07:50"))
+    repo.criar_sinal("pressao", 132, 84, em(1, "08:05"))
+    repo.salvar_perfil(nome=nome or "Helena", iniciado_em=inicio, cuidador_nome="Mariana Souza",
+                       cuidador_relacao="Filha", cuidador_telefone="")

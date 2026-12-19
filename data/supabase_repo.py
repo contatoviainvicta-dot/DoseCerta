@@ -81,6 +81,11 @@ class SupabaseRepo:
         return (self._t("medicamentos").select("*").eq("usuario_id", self.uid).eq("ativo", True)
                 .or_(f"ate.is.null,ate.gte.{agora().date().isoformat()}").order("nome").execute().data)
 
+    def medicamentos_desde(self, inicio: date) -> list[dict]:
+        # para relatórios: inclui tratamentos que terminaram dentro do período
+        return (self._t("medicamentos").select("*").eq("usuario_id", self.uid).eq("ativo", True)
+                .or_(f"ate.is.null,ate.gte.{inicio.isoformat()}").order("nome").execute().data)
+
     def criar_medicamento(self, dados: dict) -> dict:
         return self._t("medicamentos").insert({**_serial(dados), "usuario_id": self.uid}).execute().data[0]
 

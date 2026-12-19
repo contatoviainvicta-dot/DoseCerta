@@ -3,10 +3,12 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
-from core.config import DIAS_RELATORIO
+from core.config import ATRASO_AVISO_MIN, DIAS_RELATORIO
 from core.modelos import Medicamento
+from core.config import FUSO
+from core.tempo import minutos
 from services.agenda import esperadas_no_dia
 
 
@@ -22,25 +24,79 @@ class DiaAdesao:
 
 
 @dataclass
+class AdesaoRemedio:
+    """Resumo de um remédio no período."""
+    med: Medicamento
+    esperadas: int = 0
+    tomadas: int = 0
+    atrasadas: int = 0              # tomadas com mais de 1 hora de atraso
+    esquecidas_por_horario: Counter = field(default_factory=Counter)
+
+    @property
+    def esquecidas(self) -> int:
+        return self.esperadas - self.tomadas
+
+    @property
+    def percentual(self) -> int | None:
+        return round(self.tomadas / self.esperadas * 100) if self.esperadas else None
+
+
+@dataclass
 class Adesao:
     dias: list[DiaAdesao] = field(default_factory=list)
     percentual: int | None = None
     esquecidas_por_remedio: dict[str, int] = field(default_factory=dict)
+    por_remedio: list[AdesaoRemedio] = field(default_factory=list)
+    esquecidas_por_horario: dict[str, int] = field(default_factory=dict)
+    atrasadas: int = 0
 
     @property
     def dias_completos(self) -> int:
         return sum(d.completo for d in self.dias)
 
     @property
+    def esperadas(self) -> int:
+        return sum(d.esperadas for d in self.dias)
+
+    @property
+    def tomadas(self) -> int:
+        return sum(d.feitas for d in self.dias)
+
+    @property
     def esquecidas(self) -> int:
         return sum(d.esperadas - d.feitas for d in self.dias)
+
+    def por_semana(self) -> list[tuple[date, date, int]]:
+        """Blocos de 7 dias (do mais antigo ao mais recente): início, fim e % de doses tomadas."""
+        blocos, atual = [], []
+        for d in reversed(self.dias):
+            atual.append(d)
+            if (atual[0].data - d.data).days >= 6:
+                blocos.append(atual)
+                atual = []
+        if atual:
+            if len(atual) < 3 and blocos:       # sobra de 1-2 dias entra na semana seguinte
+                blocos[-1].extend(atual)
+            else:
+                blocos.append(atual)
+        saida = []
+        for b in reversed(blocos):
+            esp = sum(d.esperadas for d in b)
+            saida.append((b[-1].data, b[0].data, round(sum(d.feitas for d in b) / esp * 100) if esp else 0))
+        return saida
+
+
+def _atraso_min(dia: date, horario: str, tomado_em: datetime) -> int:
+    previsto = datetime.combine(dia, datetime.min.time(), FUSO) + timedelta(minutes=minutos(horario))
+    return int((tomado_em - previsto).total_seconds() // 60)
 
 
 def calcular(meds: list[Medicamento], tomadas: dict, hoje: date, iniciado_em: date | None,
              n_dias: int = DIAS_RELATORIO) -> Adesao:
     """Considera só dias completos (até ontem) e a partir do início do uso do app."""
-    nomes = {m.id: m.nome for m in meds}
-    dias, falhas = [], Counter()
+    por_med = {m.id: AdesaoRemedio(m) for m in meds}
+    dias, falhas, horarios = [], Counter(), Counter()
+    atrasadas = 0
     for i in range(n_dias, 0, -1):
         dia = hoje - timedelta(days=i)
         if iniciado_em and dia < iniciado_em:
@@ -50,11 +106,23 @@ def calcular(meds: list[Medicamento], tomadas: dict, hoje: date, iniciado_em: da
             continue
         feitas = 0
         for med_id, h in esperadas:
-            if (med_id, dia.isoformat(), h) in tomadas:
+            r = por_med[med_id]
+            r.esperadas += 1
+            t = tomadas.get((med_id, dia.isoformat(), h))
+            if t:
                 feitas += 1
+                r.tomadas += 1
+                if _atraso_min(dia, h, t) > ATRASO_AVISO_MIN:
+                    r.atrasadas += 1
+                    atrasadas += 1
             else:
-                falhas[nomes[med_id]] += 1
+                falhas[r.med.nome] += 1
+                horarios[h] += 1
+                r.esquecidas_por_horario[h] += 1
         dias.append(DiaAdesao(dia, len(esperadas), feitas))
     total = sum(d.esperadas for d in dias)
     pct = round(sum(d.feitas for d in dias) / total * 100) if total else None
-    return Adesao(dias=dias, percentual=pct, esquecidas_por_remedio=dict(falhas))
+    lista = sorted((r for r in por_med.values() if r.esperadas),
+                   key=lambda r: (r.percentual if r.percentual is not None else 101, r.med.nome))
+    return Adesao(dias=dias, percentual=pct, esquecidas_por_remedio=dict(falhas), por_remedio=lista,
+                  esquecidas_por_horario=dict(sorted(horarios.items())), atrasadas=atrasadas)

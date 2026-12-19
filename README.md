@@ -38,7 +38,8 @@ dosecerta/
 │   ├── autenticacao.py         # criar conta, entrar, senha com hash (scrypt)
 │   ├── telegram_envio.py       # envia mensagem pelo robô direto do app (código de recuperação)
 │   ├── leitor_receita.py       # lê a foto da receita com o Claude (API da Anthropic)
-│   ├── relatorio_pdf.py        # PDF para o médico
+│   ├── relatorio_pdf.py        # PDF para o médico (gráficos, adesão por remédio)
+│   ├── sinais.py               # resumo de pressão e glicemia
 │   └── exemplo.py              # dados de exemplo
 ├── ui/                         # peças visuais
 │   ├── estilo.py               # CSS (fonte grande, alto contraste)

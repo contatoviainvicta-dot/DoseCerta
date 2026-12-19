@@ -12,7 +12,7 @@ from core.modelos import Medicamento, Perfil, SinalVital
 from core.tempo import agora, data_curta, hoje, quando
 from services.adesao import calcular
 from services.agenda import mapa_tomadas
-from services.relatorio_pdf import gerar_pdf
+from services.relatorio_pdf import Periodo, gerar_pdf
 from ui.componentes import chip, e, html, titulo_tela
 
 
@@ -21,17 +21,24 @@ def _excluir(repo, sinal_id: str) -> None:
     st.session_state["_aviso"] = "Registro excluído"
 
 
+PERIODOS = {"7 dias": 7, "30 dias": 30, "90 dias": 90}
+
+
 def render(repo, perfil: Perfil) -> None:
     titulo_tela("Relatórios", "Adesão ao tratamento e sinais vitais")
     dia = hoje()
-    meds = [Medicamento.de_dict(m) for m in repo.listar_medicamentos()]
-    tomadas = mapa_tomadas(repo.doses_no_periodo(dia - timedelta(days=DIAS_RELATORIO), dia))
-    adesao = calcular(meds, tomadas, dia, perfil.iniciado_em)
-    sinais = [SinalVital.de_dict(s) for s in repo.listar_sinais(agora() - timedelta(days=DIAS_RELATORIO + 1))]
+    escolha = st.segmented_control("Período", list(PERIODOS), default=f"{DIAS_RELATORIO} dias", key="periodo_rel",
+                                   width="stretch", label_visibility="collapsed") or f"{DIAS_RELATORIO} dias"
+    n = PERIODOS[escolha]
+    inicio = dia - timedelta(days=n)
+    meds = [Medicamento.de_dict(m) for m in repo.medicamentos_desde(inicio)]
+    tomadas = mapa_tomadas(repo.doses_no_periodo(inicio, dia))
+    adesao = calcular(meds, tomadas, dia, perfil.iniciado_em, n_dias=n)
+    sinais = [SinalVital.de_dict(s) for s in repo.listar_sinais(agora() - timedelta(days=n + 1))]
     cores = PALETAS.get(perfil.paleta, PALETAS["petroleo"])
 
     with st.container(key="card_adesao"):
-        html('<p class="dc dc-mu"><b>Adesão · últimos 30 dias</b></p>')
+        html(f'<p class="dc dc-mu"><b>Adesão · últimos {n} dias</b></p>')
         if adesao.percentual is None:
             st.write("O gráfico aparece a partir de amanhã, depois do seu primeiro dia completo de registros.")
         else:
@@ -53,6 +60,18 @@ def render(repo, perfil: Perfil) -> None:
             html(f'<div class="dc dc-row dc-mu" style="font-size:.85rem"><span>{data_curta(adesao.dias[0].data)}</span><span>Ontem</span></div>'
                  f'<div class="dc dc-legenda"><span><i style="background:{cores["ok"]}"></i>Todas as doses</span>'
                  f'<span><i style="background:{cores["amber"]}"></i>Dose esquecida</span></div>')
+            if len(adesao.por_remedio) > 1 or adesao.esquecidas:
+                st.markdown("**Por remédio**")
+                for r in adesao.por_remedio:
+                    pct = r.percentual or 0
+                    obs = []
+                    if r.esquecidas:
+                        obs.append(f"{r.esquecidas} {'esquecida' if r.esquecidas == 1 else 'esquecidas'}")
+                    if r.atrasadas:
+                        obs.append(f"{r.atrasadas} com atraso")
+                    html(f'<div class="dc dc-row" style="gap:.6rem;margin:.15rem 0"><span><b>{e(r.med.nome_completo)}</b>'
+                         f'<br><span class="dc-mu" style="font-size:.85rem">{" · ".join(obs) or "Nenhuma esquecida"}</span></span>'
+                         f'{chip(f"{pct}%", "ok" if pct >= 80 else "bad")}</div>')
 
     with st.container(key="card_vitais"):
         st.subheader("Registrar hoje")
@@ -88,6 +107,13 @@ def render(repo, perfil: Perfil) -> None:
         st.caption(f"Metas gerais: pressão abaixo de {META_PRESSAO[0]}/{META_PRESSAO[1]}, glicemia entre "
                    f"{META_GLICEMIA[0]} e {META_GLICEMIA[1]}. Siga a meta do seu médico.")
 
-    st.download_button("Gerar PDF para o Médico", type="primary", width="stretch", icon=":material/picture_as_pdf:",
-                       data=gerar_pdf(perfil, meds, adesao, sinais), mime="application/pdf",
-                       file_name=f"DoseCerta_relatorio_{dia.isoformat()}.pdf", key="pdf")
+    with st.container(key="card_pdf"):
+        st.subheader("Relatório para o médico")
+        st.caption(f"PDF com os últimos {n} dias: adesão por remédio, horários mais esquecidos, "
+                   "gráficos de pressão e glicemia e a lista de remédios.")
+        anotacoes = st.text_area("Anotações para a consulta (opcional)", key="anotacoes_pdf", max_chars=1200,
+                                 placeholder="Ex.: tontura pela manhã, dúvida sobre o horário do remédio da noite…")
+        periodo = Periodo(inicio=max(inicio, perfil.iniciado_em) if perfil.iniciado_em else inicio, fim=dia, dias=n)
+        st.download_button("Gerar PDF para o Médico", type="primary", width="stretch", icon=":material/picture_as_pdf:",
+                           data=gerar_pdf(perfil, meds, adesao, sinais, periodo, anotacoes or ""), mime="application/pdf",
+                           file_name=f"DoseCerta_relatorio_{dia.isoformat()}.pdf", key="pdf")

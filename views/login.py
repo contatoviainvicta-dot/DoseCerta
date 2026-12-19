@@ -27,10 +27,12 @@ def _form_entrar(repo) -> None:
     with st.form("form_entrar", border=False):
         email = st.text_input("E-mail", autocomplete="email", placeholder="nome@gmail.com")
         senha = st.text_input("Senha", type="password", autocomplete="current-password")
+        manter = st.checkbox("Continuar conectado neste aparelho", value=True, key="manter_entrar",
+                             help="Não pede a senha de novo por 30 dias. Desmarque em computador de outra pessoa.")
         if st.form_submit_button("Entrar", type="primary", width="stretch", icon=":material/login:"):
             _esperar_apos_erros()
             try:
-                iniciar_sessao(entrar(repo, email, senha))
+                iniciar_sessao(entrar(repo, email, senha), lembrar=manter)
             except ErroConta as erro:
                 st.session_state["_erros_login"] = st.session_state.get("_erros_login", 0) + 1
                 st.error(str(erro))
@@ -79,7 +81,7 @@ def _recuperar(repo) -> None:
                 else:
                     for k in ("_recuperar", "_rec_email", "_erros_login"):
                         st.session_state.pop(k, None)
-                    iniciar_sessao(usuario)
+                    iniciar_sessao(usuario, lembrar=True)
                     st.session_state["_aviso"] = "Senha nova salva. Você já entrou no app."
                     st.rerun()
     st.button("Voltar para Entrar", type="tertiary", width="stretch", key="rec_voltar",
@@ -92,9 +94,11 @@ def _form_criar(repo) -> None:
         senha = st.text_input(f"Crie uma senha (mínimo {SENHA_MINIMA} caracteres)", type="password",
                               autocomplete="new-password")
         confirmacao = st.text_input("Repita a senha", type="password", autocomplete="new-password")
+        manter = st.checkbox("Continuar conectado neste aparelho", value=True, key="manter_criar",
+                             help="Não pede a senha de novo por 30 dias. Desmarque em computador de outra pessoa.")
         if st.form_submit_button("Criar conta", type="primary", width="stretch", icon=":material/person_add:"):
             try:
-                iniciar_sessao(cadastrar(repo, email, senha, confirmacao))
+                iniciar_sessao(cadastrar(repo, email, senha, confirmacao), lembrar=manter)
             except ErroConta as erro:
                 st.error(str(erro))
             else:

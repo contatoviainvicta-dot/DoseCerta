@@ -20,7 +20,8 @@ dosecerta/
 │   ├── 04_contas.sql           # contas com e-mail e senha; cada conta vê só os seus dados
 │   ├── 05_telegram.sql         # lembretes pelo Telegram (roda dentro do Supabase a cada 30 s)
 │   ├── 06_prazo.sql            # remédio com prazo ("tomar até"), ex.: antibiótico por 7 dias
-│   └── 07_senha.sql            # trocar senha e "Esqueci minha senha" (código de 6 números)
+│   ├── 07_senha.sql            # trocar senha e "Esqueci minha senha" (código de 6 números)
+│   └── 08_sessoes.sql          # "continuar conectado" por 30 dias em cada aparelho
 ├── core/                       # base do sistema
 │   ├── config.py               # constantes, paletas, metas, regras de alerta
 │   ├── tempo.py                # datas e horas no fuso do paciente
@@ -45,7 +46,7 @@ dosecerta/
 │   ├── estilo.py               # CSS (fonte grande, alto contraste)
 │   ├── componentes.py          # selos, barras, avisos em HTML
 │   ├── dialogos.py             # janelas: cadastrar remédio, cuidador
-│   ├── sessao.py               # quem está logado; sair
+│   ├── sessao.py               # quem está logado; sair; cookie do "continuar conectado"
 │   └── vigia.py                # lembretes a cada minuto
 └── views/                      # as telas
     ├── login.py                # entrar / criar conta
@@ -61,7 +62,7 @@ Regra das camadas: `views` → `services` → `core`; só `data` conversa com o 
 ## 1. Supabase (banco)
 
 1. Crie um projeto em supabase.com.
-2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql`, `04_contas.sql`, `05_telegram.sql`, `06_prazo.sql` e `07_senha.sql`.
+2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql`, `04_contas.sql`, `05_telegram.sql`, `06_prazo.sql`, `07_senha.sql` e `08_sessoes.sql`.
 3. **Project Settings › API**: copie a **Project URL** e a chave **service_role** (ou a *secret key* `sb_secret_...`).
    Essa chave dá acesso total: ela fica só nos Secrets do Streamlit, nunca no GitHub.
 

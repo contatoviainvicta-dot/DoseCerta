@@ -17,6 +17,7 @@ from services.telegram_envio import enviar_mensagem
 SENHA_MINIMA = 6
 CODIGO_VALIDADE_MIN = 15
 CODIGO_TENTATIVAS = 5
+SESSAO_DIAS = 30             # "continuar conectado" dura 30 dias sem uso
 _N, _R, _P = 2 ** 14, 8, 1
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -75,12 +76,60 @@ def entrar(repo, email: str, senha: str) -> dict:
     return {"id": usuario["id"], "email": usuario["email"]}
 
 
-def trocar_senha(repo, email: str, atual: str, nova: str, confirmacao: str) -> None:
+def trocar_senha(repo, email: str, atual: str, nova: str, confirmacao: str, token_atual: str | None = None) -> None:
+    """Troca a senha e desconecta os outros aparelhos (este continua conectado)."""
     usuario = repo.buscar_usuario(normalizar_email(email))
     if not usuario or not senha_confere(atual, usuario["senha_hash"]):
         raise ErroConta("A senha atual está errada.")
     _conferir_nova(nova, confirmacao)
     repo.salvar_senha(usuario["id"], gerar_hash(nova))
+    _apagar_sessoes(repo, usuario["id"], token_atual)
+
+
+# ---------- "Continuar conectado" ----------
+def _hash_token(token: str) -> str:
+    return "sha256$" + hashlib.sha256(token.encode()).hexdigest()
+
+
+def _apagar_sessoes(repo, usuario_id: str, exceto_token: str | None = None) -> None:
+    try:
+        repo.apagar_sessoes(usuario_id, _hash_token(exceto_token) if exceto_token else None)
+    except Exception:
+        pass  # tabela de sessões ainda não criada (arquivo 08)
+
+
+def lembrar(repo, usuario_id: str) -> str:
+    """Cria uma lembrança de login para este aparelho e devolve a chave (vai para o cookie)."""
+    token = secrets.token_urlsafe(32)
+    repo.criar_sessao(_hash_token(token), usuario_id, agora() + timedelta(days=SESSAO_DIAS))
+    return token
+
+
+def restaurar(repo, token: str | None) -> dict | None:
+    """Confere a chave do cookie. Devolve a conta ou None se não vale mais."""
+    if not token or len(token) > 100:
+        return None
+    h = _hash_token(token)
+    sessao = repo.buscar_sessao(h)
+    if not sessao:
+        return None
+    momento = agora()
+    if para_datetime(sessao["expira_em"]) < momento or not sessao.get("email"):
+        repo.apagar_sessao(h)
+        return None
+    if momento - para_datetime(sessao["ultimo_uso"]) > timedelta(hours=12):   # renova com o uso
+        repo.renovar_sessao(h, momento + timedelta(days=SESSAO_DIAS))
+        repo.registrar_acesso(sessao["usuario_id"])
+    return {"id": sessao["usuario_id"], "email": sessao["email"]}
+
+
+def esquecer(repo, token: str | None) -> None:
+    if token:
+        repo.apagar_sessao(_hash_token(token))
+
+
+def desconectar_outros(repo, usuario_id: str, token_atual: str | None) -> None:
+    _apagar_sessoes(repo, usuario_id, token_atual)
 
 
 # ---------- "Esqueci minha senha" ----------
@@ -115,4 +164,5 @@ def redefinir_com_codigo(repo, email: str, codigo: str, nova: str, confirmacao: 
         raise erro
     _conferir_nova(nova, confirmacao)
     repo.salvar_senha(usuario["id"], gerar_hash(nova))
+    _apagar_sessoes(repo, usuario["id"])          # senha nova: desconecta todos os aparelhos
     return {"id": usuario["id"], "email": usuario["email"]}

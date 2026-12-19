@@ -54,6 +54,34 @@ class SupabaseRepo:
         r = self._t("perfis").select("telegram_chat_id").eq("usuario_id", usuario_id).limit(1).execute()
         return r.data[0]["telegram_chat_id"] if r.data else None
 
+    # ---------- lembranças de login ----------
+    def criar_sessao(self, token_hash: str, usuario_id: str, expira: datetime) -> None:
+        self._t("sessoes").insert({"token_hash": token_hash, "usuario_id": usuario_id,
+                                   "expira_em": expira.isoformat()}).execute()
+
+    def buscar_sessao(self, token_hash: str) -> dict | None:
+        """Devolve usuario_id, email, expira_em e ultimo_uso (ou None)."""
+        r = (self._t("sessoes").select("usuario_id,expira_em,ultimo_uso,usuarios(email)")
+             .eq("token_hash", token_hash).limit(1).execute())
+        if not r.data:
+            return None
+        s = r.data[0]
+        return {"usuario_id": s["usuario_id"], "email": (s.get("usuarios") or {}).get("email"),
+                "expira_em": s["expira_em"], "ultimo_uso": s["ultimo_uso"]}
+
+    def renovar_sessao(self, token_hash: str, expira: datetime) -> None:
+        self._t("sessoes").update({"expira_em": expira.isoformat(), "ultimo_uso": agora().isoformat()}) \
+            .eq("token_hash", token_hash).execute()
+
+    def apagar_sessao(self, token_hash: str) -> None:
+        self._t("sessoes").delete().eq("token_hash", token_hash).execute()
+
+    def apagar_sessoes(self, usuario_id: str, exceto: str | None = None) -> None:
+        q = self._t("sessoes").delete().eq("usuario_id", usuario_id)
+        if exceto:
+            q = q.neq("token_hash", exceto)
+        q.execute()
+
     def adotar_dados_antigos(self, usuario_id: str) -> None:
         self.c.rpc("adotar_dados_antigos", {"p_usuario": usuario_id}).execute()
 

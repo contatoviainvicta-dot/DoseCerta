@@ -10,8 +10,8 @@ from services.alertas import link_whatsapp, telefone_internacional
 from services.exemplo import carregar_exemplo
 from ui.componentes import chip, e, html, svg, titulo_tela
 from ui.dialogos import editar_cuidador
-from services.autenticacao import SENHA_MINIMA, ErroConta, trocar_senha
-from ui.sessao import sair, usuario_atual
+from services.autenticacao import SENHA_MINIMA, ErroConta, desconectar_outros, trocar_senha
+from ui.sessao import sair, token_atual, usuario_atual
 from views import telegram
 
 
@@ -106,10 +106,15 @@ def render(repo, perfil: Perfil) -> None:
                 confirmacao = st.text_input("Repita a senha nova", type="password", autocomplete="new-password")
                 if st.form_submit_button("Salvar senha nova", type="primary", width="stretch"):
                     try:
-                        trocar_senha(repo, usuario.get("email", ""), atual, nova, confirmacao)
+                        trocar_senha(repo, usuario.get("email", ""), atual, nova, confirmacao, token_atual())
                     except ErroConta as erro:
                         st.error(str(erro))
                     else:
-                        st.success("Senha trocada. Use a senha nova da próxima vez que entrar.")
+                        st.success("Senha trocada. Os outros aparelhos foram desconectados.")
+        if st.button("Desconectar outros aparelhos", width="stretch", icon=":material/devices:", key="desc_outros",
+                     help="Use se entrou no celular ou computador de outra pessoa"):
+            desconectar_outros(repo, usuario.get("id", ""), token_atual())
+            st.toast("Pronto: só este aparelho continua conectado.", icon=":material/check_circle:")
         st.button("Sair da conta", width="stretch", icon=":material/logout:", key="sair", on_click=sair)
-        st.caption("Para entrar de novo, use o mesmo e-mail e senha.")
+        st.caption("Este aparelho continua conectado por 30 dias." if token_atual()
+                   else "Para entrar de novo, use o mesmo e-mail e senha.")

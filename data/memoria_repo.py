@@ -15,6 +15,7 @@ from data.supabase_repo import PERFIL_PADRAO
 class MemoriaRepo:
     def __init__(self, armazem: dict, usuario_id: str | None = None):
         self.contas = armazem.setdefault("usuarios", {})       # e-mail -> conta
+        self.sessoes = armazem.setdefault("sessoes", {})       # resumo da chave -> lembrança
         self.db = armazem.setdefault("dados", {}).setdefault(usuario_id or "-", {})
         self._preparar()
 
@@ -53,6 +54,29 @@ class MemoriaRepo:
 
     def telegram_da_conta(self, usuario_id: str) -> int | None:
         return None  # sem Supabase não há Telegram
+
+    # ---------- lembranças de login (só valem enquanto a aba estiver aberta) ----------
+    def criar_sessao(self, token_hash: str, usuario_id: str, expira: datetime) -> None:
+        self.sessoes[token_hash] = {"usuario_id": usuario_id, "expira_em": expira.isoformat(),
+                                    "ultimo_uso": agora().isoformat()}
+
+    def buscar_sessao(self, token_hash: str) -> dict | None:
+        s = self.sessoes.get(token_hash)
+        if not s:
+            return None
+        conta = self._conta(s["usuario_id"]) or {}
+        return {**s, "email": conta.get("email")}
+
+    def renovar_sessao(self, token_hash: str, expira: datetime) -> None:
+        if s := self.sessoes.get(token_hash):
+            s.update(expira_em=expira.isoformat(), ultimo_uso=agora().isoformat())
+
+    def apagar_sessao(self, token_hash: str) -> None:
+        self.sessoes.pop(token_hash, None)
+
+    def apagar_sessoes(self, usuario_id: str, exceto: str | None = None) -> None:
+        for k in [k for k, s in self.sessoes.items() if s["usuario_id"] == usuario_id and k != exceto]:
+            del self.sessoes[k]
 
     def adotar_dados_antigos(self, usuario_id: str) -> None:
         pass

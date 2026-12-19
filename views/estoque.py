@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import streamlit as st
 
-from core.modelos import Medicamento, Perfil
+from core.modelos import Medicamento, Perfil, plural
 from core.tempo import hoje
 from services.alertas import link_compra, link_whatsapp, msg_estoque
+from services.compras import PERIODOS_COMPRA, ItemCompra, montar_lista, texto_telegram
 from services.estoque import ordenar_por_urgencia
+from services.telegram_envio import enviar_mensagem
 from ui.componentes import aviso, barra, e, html, selo, titulo_tela
 from ui.dialogos import editar_cuidador, editar_medicamento, novo_medicamento
 
@@ -16,6 +18,68 @@ _COR = {"ok": "var(--ok)", "atencao": "var(--amber)", "critico": "var(--bad)"}
 def _repor(repo, m: Medicamento) -> None:
     repo.repor_estoque(m.id, m.caixa)
     st.session_state["_aviso"] = f"Nova caixa de {m.nome} adicionada"
+
+
+def _token_telegram(repo) -> str | None:
+    try:
+        return repo.obter_config("telegram_token")
+    except Exception:  # arquivo database/05_telegram.sql ainda não rodado
+        return None
+
+
+def _enviar(repo, chat_id: int, texto: str, quem: str) -> None:
+    token = _token_telegram(repo)
+    if token and enviar_mensagem(token, chat_id, texto):
+        st.session_state["_aviso"] = f"Lista enviada para o Telegram {quem}"
+    else:
+        st.session_state["_erro_compras"] = "Não consegui enviar pelo Telegram agora. Tente de novo em instantes."
+
+
+def _comprei(repo, itens: list[ItemCompra]) -> None:
+    for i in itens:
+        repo.repor_estoque(i.med.id, i.unidades)
+    st.session_state["_aviso"] = "Estoque atualizado com as caixas compradas"
+
+
+def _lista_compras(repo, perfil: Perfil, meds: list[Medicamento]) -> None:
+    with st.container(key="card_compras"):
+        st.subheader("Lista de compras")
+        dias = st.segmented_control("Comprar para quantos dias?", PERIODOS_COMPRA, default=30, key="dias_compra",
+                                    format_func=lambda d: f"{d} dias", width="stretch") or 30
+        dia = hoje()
+        itens = montar_lista(meds, dias, dia)
+        if not itens:
+            html(f'<div class="dc">{selo(f"Nada para comprar nos próximos {dias} dias", "ok")}</div>')
+            return
+        for i in itens:
+            html(f'<div class="dc" style="margin:.35rem 0"><p style="margin:0"><b>{e(i.med.nome_completo)}</b>: '
+                 f'{e(i.texto_caixas)}</p><p class="dc-mu" style="margin:0;font-size:.9rem">{e(i.texto_estoque)}</p></div>')
+        if erro := st.session_state.pop("_erro_compras", None):
+            st.error(erro)
+
+        texto = texto_telegram(perfil, itens, dias, dia)
+        token = _token_telegram(repo)
+        enviou = False
+        if token and perfil.telegram_chat_id:
+            st.button("Enviar para meu Telegram", type="primary", width="stretch", icon=":material/send:",
+                      key="compras_eu", on_click=_enviar, args=(repo, perfil.telegram_chat_id, texto, "do paciente"))
+            enviou = True
+        if token and perfil.cuidador_telegram_chat_id:
+            quem = perfil.cuidador_primeiro_nome or "do cuidador"
+            st.button(f"Enviar para {quem}" if perfil.cuidador_primeiro_nome else "Enviar para o cuidador",
+                      type="secondary" if enviou else "primary", width="stretch", icon=":material/send:",
+                      key="compras_cuidador", on_click=_enviar,
+                      args=(repo, perfil.cuidador_telegram_chat_id, texto, f"de {quem}" if perfil.cuidador_primeiro_nome else "do cuidador"))
+            enviou = True
+        if not enviou:
+            st.caption("Para receber a lista no Telegram, conecte o seu Telegram ou o do cuidador "
+                       "na tela **Rede**, no cartão *Lembretes no Telegram*.")
+        with st.popover("Já comprei", width="stretch", icon=":material/shopping_cart_checkout:"):
+            st.write("Somar ao estoque:")
+            for i in itens:
+                st.markdown(f"- {i.med.nome_completo}: + {plural(i.unidades, i.med.unidade)}")
+            st.button("Confirmar compra", type="primary", width="stretch", key="compras_ok",
+                      on_click=_comprei, args=(repo, itens))
 
 
 def render(repo, perfil: Perfil) -> None:
@@ -33,6 +97,8 @@ def render(repo, perfil: Perfil) -> None:
         aviso("1 remédio precisa de reposição" if n == 1 else f"{n} remédios precisam de reposição")
     else:
         aviso("Todos os remédios com estoque para mais de 10 dias", "ok", "check")
+
+    _lista_compras(repo, perfil, meds)
 
     for m, info in itens:
         with st.container(key=f"est_{info.nivel}_{m.id.replace('-', '')}"):

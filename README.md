@@ -41,6 +41,7 @@ dosecerta/
 │   ├── leitor_receita.py       # lê a foto da receita com o Claude (API da Anthropic)
 │   ├── relatorio_pdf.py        # PDF para o médico (gráficos, adesão por remédio)
 │   ├── sinais.py               # resumo de pressão e glicemia
+│   ├── compras.py              # lista de compras (quantas caixas para 15/30/60 dias)
 │   └── exemplo.py              # dados de exemplo
 ├── ui/                         # peças visuais
 │   ├── estilo.py               # CSS (fonte grande, alto contraste)

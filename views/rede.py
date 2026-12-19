@@ -10,6 +10,7 @@ from services.alertas import link_whatsapp, telefone_internacional
 from services.exemplo import carregar_exemplo
 from ui.componentes import chip, e, html, svg, titulo_tela
 from ui.dialogos import editar_cuidador
+from services.autenticacao import SENHA_MINIMA, ErroConta, trocar_senha
 from ui.sessao import sair, usuario_atual
 from views import telegram
 
@@ -97,5 +98,18 @@ def render(repo, perfil: Perfil) -> None:
         st.subheader("Sua conta")
         usuario = usuario_atual() or {}
         html(f'<p class="dc dc-mu">Você entrou como <b style="color:var(--ink)">{e(usuario.get("email", ""))}</b></p>')
+        with st.popover("Trocar senha", width="stretch", icon=":material/key:"):
+            with st.form("form_trocar_senha", border=False, clear_on_submit=True):
+                atual = st.text_input("Senha atual", type="password", autocomplete="current-password")
+                nova = st.text_input(f"Senha nova (mínimo {SENHA_MINIMA} caracteres)", type="password",
+                                     autocomplete="new-password")
+                confirmacao = st.text_input("Repita a senha nova", type="password", autocomplete="new-password")
+                if st.form_submit_button("Salvar senha nova", type="primary", width="stretch"):
+                    try:
+                        trocar_senha(repo, usuario.get("email", ""), atual, nova, confirmacao)
+                    except ErroConta as erro:
+                        st.error(str(erro))
+                    else:
+                        st.success("Senha trocada. Use a senha nova da próxima vez que entrar.")
         st.button("Sair da conta", width="stretch", icon=":material/logout:", key="sair", on_click=sair)
         st.caption("Para entrar de novo, use o mesmo e-mail e senha.")

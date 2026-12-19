@@ -28,7 +28,8 @@ class SupabaseRepo:
 
     # ---------- contas ----------
     def buscar_usuario(self, email: str) -> dict | None:
-        r = self._t("usuarios").select("id,email,senha_hash").eq("email", email).limit(1).execute()
+        r = (self._t("usuarios").select("id,email,senha_hash,codigo_hash,codigo_expira,codigo_tentativas")
+             .eq("email", email).limit(1).execute())
         return r.data[0] if r.data else None
 
     def criar_usuario(self, email: str, senha_hash: str) -> dict:
@@ -36,6 +37,22 @@ class SupabaseRepo:
 
     def registrar_acesso(self, usuario_id: str) -> None:
         self._t("usuarios").update({"ultimo_acesso": agora().isoformat()}).eq("id", usuario_id).execute()
+
+    def salvar_senha(self, usuario_id: str, senha_hash: str) -> None:
+        """Grava a senha nova e invalida qualquer código de recuperação."""
+        self._t("usuarios").update({"senha_hash": senha_hash, "codigo_hash": None, "codigo_expira": None,
+                                    "codigo_tentativas": 0}).eq("id", usuario_id).execute()
+
+    def salvar_codigo(self, usuario_id: str, codigo_hash: str, expira) -> None:
+        self._t("usuarios").update({"codigo_hash": codigo_hash, "codigo_expira": expira.isoformat(),
+                                    "codigo_tentativas": 0}).eq("id", usuario_id).execute()
+
+    def contar_tentativa(self, usuario_id: str, tentativas: int) -> None:
+        self._t("usuarios").update({"codigo_tentativas": tentativas}).eq("id", usuario_id).execute()
+
+    def telegram_da_conta(self, usuario_id: str) -> int | None:
+        r = self._t("perfis").select("telegram_chat_id").eq("usuario_id", usuario_id).limit(1).execute()
+        return r.data[0]["telegram_chat_id"] if r.data else None
 
     def adotar_dados_antigos(self, usuario_id: str) -> None:
         self.c.rpc("adotar_dados_antigos", {"p_usuario": usuario_id}).execute()

@@ -7,7 +7,8 @@ import streamlit as st
 
 from core.modelos import Perfil
 from data import modo_demonstracao, obter_repositorio
-from services.autenticacao import SENHA_MINIMA, ErroConta, cadastrar, entrar
+from services.autenticacao import (CODIGO_VALIDADE_MIN, SENHA_MINIMA, ErroConta, cadastrar, entrar,
+                                   enviar_codigo, redefinir_com_codigo)
 from ui.componentes import html, svg
 from ui.estilo import aplicar_estilo
 from ui.sessao import iniciar_sessao
@@ -37,6 +38,52 @@ def _form_entrar(repo) -> None:
                 st.session_state.pop("_erros_login", None)
                 st.rerun()
     st.caption("Primeira vez aqui? Toque em **Criar conta**, lá em cima.")
+    st.button("Esqueci minha senha", type="tertiary", width="stretch", key="esqueci",
+              on_click=st.session_state.__setitem__, args=("_recuperar", "pedir"))
+
+
+def _recuperar(repo) -> None:
+    etapa = st.session_state.get("_recuperar", "pedir")
+    st.subheader("Criar uma senha nova")
+    if etapa == "pedir":
+        st.write("Vamos mandar um código de 6 números para o **Telegram** conectado à sua conta.")
+        with st.form("form_pedir_codigo", border=False):
+            email = st.text_input("E-mail da conta", autocomplete="email", placeholder="nome@gmail.com")
+            if st.form_submit_button("Enviar código pelo Telegram", type="primary", width="stretch",
+                                     icon=":material/send:"):
+                _esperar_apos_erros()
+                enviar_codigo(repo, email)
+                st.session_state.update(_recuperar="codigo", _rec_email=email.strip(),
+                                        _erros_login=st.session_state.get("_erros_login", 0) + 1)
+                st.rerun()
+        st.button("Já tenho um código", width="stretch", key="rec_tenho",
+                  on_click=st.session_state.__setitem__, args=("_recuperar", "codigo"))
+        st.caption("Não tem Telegram conectado? Peça ao responsável pelo app um código de recuperação.")
+    else:
+        if st.session_state.get("_rec_email"):
+            st.info(f"Se este e-mail tiver Telegram conectado, o código chega lá em instantes. "
+                    f"Ele vale {CODIGO_VALIDADE_MIN} minutos.")
+        with st.form("form_nova_senha", border=False):
+            email = st.text_input("E-mail da conta", value=st.session_state.get("_rec_email", ""), autocomplete="email")
+            codigo = st.text_input("Código de 6 números", max_chars=6, placeholder="000000")
+            nova = st.text_input(f"Senha nova (mínimo {SENHA_MINIMA} caracteres)", type="password",
+                                 autocomplete="new-password")
+            confirmacao = st.text_input("Repita a senha nova", type="password", autocomplete="new-password")
+            if st.form_submit_button("Salvar senha nova", type="primary", width="stretch", icon=":material/key:"):
+                _esperar_apos_erros()
+                try:
+                    usuario = redefinir_com_codigo(repo, email, codigo, nova, confirmacao)
+                except ErroConta as erro:
+                    st.session_state["_erros_login"] = st.session_state.get("_erros_login", 0) + 1
+                    st.error(str(erro))
+                else:
+                    for k in ("_recuperar", "_rec_email", "_erros_login"):
+                        st.session_state.pop(k, None)
+                    iniciar_sessao(usuario)
+                    st.session_state["_aviso"] = "Senha nova salva. Você já entrou no app."
+                    st.rerun()
+    st.button("Voltar para Entrar", type="tertiary", width="stretch", key="rec_voltar",
+              on_click=lambda: [st.session_state.pop(k, None) for k in ("_recuperar", "_rec_email")])
 
 
 def _form_criar(repo) -> None:
@@ -66,6 +113,16 @@ def render() -> None:
     except Exception:
         st.error("Não consegui acessar o banco de dados. Confira os Secrets do app.")
         st.stop()
+
+    if st.session_state.get("_recuperar"):
+        with st.container(key="card_login"):
+            try:
+                _recuperar(repo)
+            except Exception as erro:  # colunas novas ainda não criadas no banco
+                st.error("Não consegui falar com o banco de dados. Confira se o arquivo database/07_senha.sql "
+                         "foi executado no Supabase.")
+                st.caption(type(erro).__name__)
+        return
 
     with st.container(key="card_login"):
         modo = st.segmented_control("O que você quer fazer?", list(_MODOS), format_func=_MODOS.get,

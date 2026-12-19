@@ -19,7 +19,8 @@ dosecerta/
 │   ├── 03_seguranca.sql        # RLS: só o app acessa os dados
 │   ├── 04_contas.sql           # contas com e-mail e senha; cada conta vê só os seus dados
 │   ├── 05_telegram.sql         # lembretes pelo Telegram (roda dentro do Supabase a cada 30 s)
-│   └── 06_prazo.sql            # remédio com prazo ("tomar até"), ex.: antibiótico por 7 dias
+│   ├── 06_prazo.sql            # remédio com prazo ("tomar até"), ex.: antibiótico por 7 dias
+│   └── 07_senha.sql            # trocar senha e "Esqueci minha senha" (código de 6 números)
 ├── core/                       # base do sistema
 │   ├── config.py               # constantes, paletas, metas, regras de alerta
 │   ├── tempo.py                # datas e horas no fuso do paciente
@@ -35,6 +36,7 @@ dosecerta/
 │   ├── adesao.py               # adesão dos últimos 30 dias
 │   ├── alertas.py              # links de WhatsApp e som do alarme
 │   ├── autenticacao.py         # criar conta, entrar, senha com hash (scrypt)
+│   ├── telegram_envio.py       # envia mensagem pelo robô direto do app (código de recuperação)
 │   ├── leitor_receita.py       # lê a foto da receita com o Claude (API da Anthropic)
 │   ├── relatorio_pdf.py        # PDF para o médico
 │   └── exemplo.py              # dados de exemplo
@@ -58,7 +60,7 @@ Regra das camadas: `views` → `services` → `core`; só `data` conversa com o 
 ## 1. Supabase (banco)
 
 1. Crie um projeto em supabase.com.
-2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql`, `04_contas.sql`, `05_telegram.sql` e `06_prazo.sql`.
+2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql`, `04_contas.sql`, `05_telegram.sql`, `06_prazo.sql` e `07_senha.sql`.
 3. **Project Settings › API**: copie a **Project URL** e a chave **service_role** (ou a *secret key* `sb_secret_...`).
    Essa chave dá acesso total: ela fica só nos Secrets do Streamlit, nunca no GitHub.
 
@@ -115,7 +117,8 @@ Para usar o Supabase local, copie `.streamlit/secrets.toml.example` para `.strea
 ## Limites
 
 - Cada conta (e-mail e senha) tem seus próprios remédios e dados. Os dados criados antes do login ficam com a primeira conta.
-- Não há "esqueci minha senha" por e-mail. Para trocar a senha de alguém, apague a linha da conta na tabela `usuarios` do Supabase e crie a conta de novo (isso apaga os dados dela).
+- "Esqueci minha senha": o código de 6 números chega pelo Telegram conectado à conta (vale 15 minutos, 5 tentativas).
+  Sem Telegram, o responsável gera um código no SQL Editor: `select public.liberar_nova_senha('email@da.pessoa');` (vale 24 horas).
 - Leitura de receita: a IA preenche o formulário e a pessoa confere antes de salvar. Cada leitura é cobrada na conta da Anthropic; a foto não fica guardada no app.
 - No plano gratuito, o Supabase pode pausar um projeto que fica muitos dias sem uso; aí os lembretes do Telegram param até ele ser reativado no painel.
 - Ao atualizar a página (F5) ou fechar o navegador, é preciso entrar de novo.

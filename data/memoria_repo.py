@@ -36,6 +36,24 @@ class MemoriaRepo:
     def registrar_acesso(self, usuario_id: str) -> None:
         pass
 
+    def _conta(self, usuario_id: str) -> dict | None:
+        return next((c for c in self.contas.values() if c["id"] == usuario_id), None)
+
+    def salvar_senha(self, usuario_id: str, senha_hash: str) -> None:
+        if c := self._conta(usuario_id):
+            c.update(senha_hash=senha_hash, codigo_hash=None, codigo_expira=None, codigo_tentativas=0)
+
+    def salvar_codigo(self, usuario_id: str, codigo_hash: str, expira) -> None:
+        if c := self._conta(usuario_id):
+            c.update(codigo_hash=codigo_hash, codigo_expira=expira.isoformat(), codigo_tentativas=0)
+
+    def contar_tentativa(self, usuario_id: str, tentativas: int) -> None:
+        if c := self._conta(usuario_id):
+            c["codigo_tentativas"] = tentativas
+
+    def telegram_da_conta(self, usuario_id: str) -> int | None:
+        return None  # sem Supabase não há Telegram
+
     def adotar_dados_antigos(self, usuario_id: str) -> None:
         pass
 

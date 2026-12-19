@@ -43,6 +43,7 @@ dosecerta/
 │   ├── relatorio_pdf.py        # PDF para o médico (gráficos, adesão por remédio)
 │   ├── sinais.py               # resumo de pressão e glicemia
 │   ├── compras.py              # lista de compras (quantas caixas para 15/30/60 dias)
+│   ├── tratamentos.py          # tratamentos concluídos e "Repetir"
 │   └── exemplo.py              # dados de exemplo
 ├── ui/                         # peças visuais
 │   ├── estilo.py               # CSS (fonte grande, alto contraste)

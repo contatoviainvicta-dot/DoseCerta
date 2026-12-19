@@ -1,6 +1,8 @@
 """Tela Estoque: quanto resta de cada caixa."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 import streamlit as st
 
 from core.modelos import Medicamento, Perfil, plural
@@ -9,8 +11,9 @@ from services.alertas import link_compra, link_whatsapp, msg_estoque
 from services.compras import PERIODOS_COMPRA, ItemCompra, montar_lista, texto_telegram
 from services.estoque import ordenar_por_urgencia
 from services.telegram_envio import enviar_mensagem
+from services.tratamentos import DIAS_HISTORICO, concluidos, periodo
 from ui.componentes import aviso, barra, e, html, selo, titulo_tela
-from ui.dialogos import editar_cuidador, editar_medicamento, novo_medicamento
+from ui.dialogos import editar_cuidador, editar_medicamento, novo_medicamento, repetir_tratamento
 
 _COR = {"ok": "var(--ok)", "atencao": "var(--amber)", "critico": "var(--bad)"}
 
@@ -82,6 +85,24 @@ def _lista_compras(repo, perfil: Perfil, meds: list[Medicamento]) -> None:
                       on_click=_comprei, args=(repo, itens))
 
 
+def _concluidos(repo, ativos: list[Medicamento]) -> None:
+    try:
+        terminados = [Medicamento.de_dict(m) for m in repo.tratamentos_concluidos(hoje() - timedelta(days=DIAS_HISTORICO))]
+    except Exception:  # coluna "ate" ainda não criada (arquivo 06)
+        return
+    lista = concluidos(terminados, ativos)
+    if not lista:
+        return
+    with st.container(key="card_concluidos"):
+        st.subheader("Tratamentos concluídos")
+        st.caption("Remédios com prazo que já terminaram. Se o médico mandar repetir, é só tocar em Repetir.")
+        for m in lista:
+            html(f'<div class="dc" style="margin-top:.6rem"><p style="margin:0"><b>{e(m.nome_completo)}</b></p>'
+                 f'<p class="dc-mu" style="margin:0;font-size:.9rem">{e(periodo(m))}</p></div>')
+            if st.button(f"Repetir {m.nome}", icon=":material/replay:", width="stretch", key=f"repetir_{m.id}"):
+                repetir_tratamento(repo, m)
+
+
 def render(repo, perfil: Perfil) -> None:
     titulo_tela("Estoque", "Caixas dos remédios de uso contínuo")
     meds = [Medicamento.de_dict(m) for m in repo.listar_medicamentos()]
@@ -89,6 +110,7 @@ def render(repo, perfil: Perfil) -> None:
         st.info("Nenhum remédio cadastrado.")
         if st.button("Adicionar remédio", type="primary", width="stretch", key="est_add"):
             novo_medicamento(repo)
+        _concluidos(repo, meds)
         return
 
     itens = ordenar_por_urgencia(meds)
@@ -121,3 +143,5 @@ def render(repo, perfil: Perfil) -> None:
             c3.button("Nova caixa", icon=":material/add:", width="stretch", key=f"repor_{m.id}", on_click=_repor, args=(repo, m))
             if c4.button("Editar", icon=":material/edit:", width="stretch", key=f"editar_{m.id}"):
                 editar_medicamento(repo, m)
+
+    _concluidos(repo, meds)

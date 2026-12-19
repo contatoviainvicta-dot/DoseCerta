@@ -9,7 +9,7 @@ import streamlit as st
 from core.config import HORARIOS_PADRAO, INSTRUCOES, UNIDADES
 from core.modelos import Medicamento, Perfil
 from core.tempo import hoje
-from services import leitor_receita
+from services import leitor_receita, tratamentos
 
 
 def _hora(txt: str) -> time:
@@ -181,6 +181,13 @@ def editar_medicamento(repo, med: Medicamento) -> None:
                 repo.excluir_medicamento(med.id)
                 st.session_state["_aviso"] = f"{med.nome} excluído"
                 st.rerun()
+
+
+@st.dialog("Repetir tratamento")
+def repetir_tratamento(repo, med: Medicamento) -> None:
+    st.caption(f"Confira as informações. O novo tratamento de {med.nome} começa hoje. "
+               "\"Tenho em casa\" já vem com o que sobrou da última vez.")
+    _formulario_medicamento(repo, tratamentos.modelo_repeticao(med, hoje()), prefixo=f"f_rep_{med.id}_")
 
 
 @st.dialog("Cuidador")

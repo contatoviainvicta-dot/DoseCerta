@@ -49,7 +49,8 @@ def render(repo, perfil: Perfil) -> None:
             html(f'<div class="dc">{chip("Conectado", "ok")}</div>')
             st.toggle("Receber lembretes no Telegram", value=perfil.lembrete_telegram, key="tg_lembrete_telegram",
                       on_change=_salvar_toggle, args=(repo,))
-            st.caption("Chega na hora de cada dose, com o botão \"Tomei\". Repete depois de 30 minutos.")
+            st.caption("Chega na hora de cada dose, com o botão \"Tomei\". Repete depois de 30 minutos. "
+                       "No Telegram, envie **/hoje** para ver as doses do dia e **/compras** para a lista de compras.")
             st.button("Desconectar meu Telegram", width="stretch", key="tg_desc", icon=":material/link_off:",
                       on_click=_desconectar, args=(repo, "telegram_chat_id"))
         else:

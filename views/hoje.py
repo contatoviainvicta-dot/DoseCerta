@@ -12,7 +12,7 @@ from services.exemplo import carregar_exemplo
 from ui.componentes import aviso, barra, chip, e, html, svg
 from ui.dialogos import novo_medicamento
 from ui.sessao import sair
-from views import compartilhar
+from views import compartilhar, consultas
 
 _ICONE_TURNO = {"Manhã": "manha", "Tarde": "tarde", "Noite": "noite"}
 
@@ -77,6 +77,8 @@ def render(repo, perfil: Perfil) -> None:
              f'<p class="dc-big">{feitas} de {total} doses tomadas</p>{barra(pct, rotulo="Doses tomadas hoje")}'
              f'<p class="dc-mu" style="margin-top:.6rem">{e(msg)}</p></div></div>')
         st.button("Aa", key="aa", help="Alternar tamanho do texto", on_click=_alternar_fonte, args=(repo, perfil))
+
+    consultas.aviso_hoje(repo)
 
     late = atrasadas(doses)
     if late:

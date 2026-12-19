@@ -197,11 +197,31 @@ class SupabaseRepo:
     def excluir_sinal(self, sinal_id: str) -> None:
         self._t("sinais_vitais").delete().eq("id", sinal_id).eq("usuario_id", self.uid).execute()
 
+    # ---------- consultas e exames ----------
+    def listar_consultas(self, desde: date) -> list[dict]:
+        return (self._t("consultas").select("*").eq("usuario_id", self.uid).gte("data", desde.isoformat())
+                .order("data").order("hora", nullsfirst=False).execute().data)
+
+    def salvar_consulta(self, consulta_id: str | None, dados: dict) -> None:
+        # data ou hora podem ter mudado: os avisos do Telegram voltam a valer
+        dados = {**_serial(dados), "aviso_vespera_em": None, "aviso_dia_em": None}
+        if consulta_id:
+            self._t("consultas").update(dados).eq("id", consulta_id).eq("usuario_id", self.uid).execute()
+        else:
+            self._t("consultas").insert({**dados, "usuario_id": self.uid}).execute()
+
+    def excluir_consulta(self, consulta_id: str) -> None:
+        self._t("consultas").delete().eq("id", consulta_id).eq("usuario_id", self.uid).execute()
+
     # ---------- manutenção ----------
     def apagar_tudo(self) -> None:
         """Apaga os dados desta conta (a conta continua existindo)."""
         self._t("medicamentos").delete().eq("usuario_id", self.uid).execute()  # doses saem em cascata
         self._t("sinais_vitais").delete().eq("usuario_id", self.uid).execute()
+        try:
+            self._t("consultas").delete().eq("usuario_id", self.uid).execute()
+        except Exception:  # arquivo 11 ainda não rodado
+            pass
         self._t("perfis").upsert({"usuario_id": self.uid, **PERFIL_PADRAO}).execute()
 
 

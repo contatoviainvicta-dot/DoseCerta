@@ -14,6 +14,7 @@ from services.adesao import calcular
 from services.agenda import mapa_tomadas
 from services.relatorio_pdf import Periodo, gerar_pdf
 from ui.componentes import chip, e, html, titulo_tela
+from views import consultas
 
 
 def _excluir(repo, sinal_id: str) -> None:
@@ -25,7 +26,7 @@ PERIODOS = {"7 dias": 7, "30 dias": 30, "90 dias": 90}
 
 
 def render(repo, perfil: Perfil) -> None:
-    titulo_tela("Relatórios", "Adesão ao tratamento e sinais vitais")
+    titulo_tela("Relatórios", "Consultas, adesão ao tratamento e sinais vitais")
     dia = hoje()
     escolha = st.segmented_control("Período", list(PERIODOS), default=f"{DIAS_RELATORIO} dias", key="periodo_rel",
                                    width="stretch", label_visibility="collapsed") or f"{DIAS_RELATORIO} dias"
@@ -36,6 +37,8 @@ def render(repo, perfil: Perfil) -> None:
     adesao = calcular(meds, tomadas, dia, perfil.iniciado_em, n_dias=n)
     sinais = [SinalVital.de_dict(s) for s in repo.listar_sinais(agora() - timedelta(days=n + 1))]
     cores = PALETAS.get(perfil.paleta, PALETAS["petroleo"])
+
+    consultas.cartao(repo)
 
     with st.container(key="card_adesao"):
         html(f'<p class="dc dc-mu"><b>Adesão · últimos {n} dias</b></p>')

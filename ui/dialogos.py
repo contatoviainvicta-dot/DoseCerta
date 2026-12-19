@@ -7,7 +7,7 @@ from datetime import time, timedelta
 import streamlit as st
 
 from core.config import HORARIOS_PADRAO, INSTRUCOES, UNIDADES
-from core.modelos import Medicamento, Perfil
+from core.modelos import TIPOS_CONSULTA, Consulta, Medicamento, Perfil
 from core.tempo import hoje
 from services import leitor_receita, tratamentos
 
@@ -188,6 +188,53 @@ def repetir_tratamento(repo, med: Medicamento) -> None:
     st.caption(f"Confira as informações. O novo tratamento de {med.nome} começa hoje. "
                "\"Tenho em casa\" já vem com o que sobrou da última vez.")
     _formulario_medicamento(repo, tratamentos.modelo_repeticao(med, hoje()), prefixo=f"f_rep_{med.id}_")
+
+
+def _form_consulta(repo, c: Consulta | None) -> None:
+    p = f"cons_{c.id if c else 'nova'}_"
+    tipos = list(TIPOS_CONSULTA)
+    tipo = st.segmented_control("Tipo", tipos, format_func=TIPOS_CONSULTA.get, default=c.tipo if c else "consulta",
+                                key=p + "tipo", width="stretch") or "consulta"
+    exemplo = {"exame": "Ex.: Exame de sangue", "retorno": "Ex.: Retorno com Dr. Paulo"}.get(tipo, "Ex.: Cardiologista, Dr. Paulo")
+    titulo = st.text_input("Com quem ou qual exame", value=c.titulo if c else "", placeholder=exemplo, key=p + "titulo")
+    data = st.date_input("Dia", value=c.data if c else hoje() + timedelta(days=7), min_value=hoje(),
+                         format="DD/MM/YYYY", key=p + "data")
+    sabe_hora = st.toggle("Sei o horário", value=bool(c.hora) if c else True, key=p + "sabe")
+    hora = None
+    if sabe_hora:
+        hora = st.time_input("Horário", value=_hora(c.hora) if c and c.hora else time(9, 0), step=300,
+                             key=p + "hora").strftime("%H:%M")
+    local = st.text_input("Local (opcional)", value=c.local if c else "", placeholder="Ex.: Hospital Santa Luzia",
+                          key=p + "local")
+    obs = st.text_area("Observação (opcional)", value=c.observacao if c else "", max_chars=300,
+                       placeholder="Ex.: ir em jejum de 8 horas, levar os exames anteriores", key=p + "obs")
+    st.caption("Com o Telegram conectado, o aviso chega na véspera (a partir das 18h) e no dia, 2 horas antes.")
+    if st.button("Salvar", type="primary", width="stretch", icon=":material/save:", key=p + "salvar"):
+        if not titulo.strip():
+            st.error("Diga com quem é a consulta ou qual é o exame.")
+            return
+        repo.salvar_consulta(c.id if c else None, {"tipo": tipo, "titulo": titulo.strip(), "data": data, "hora": hora,
+                                                   "local": local.strip(), "observacao": obs.strip()})
+        st.session_state["_aviso"] = f"{TIPOS_CONSULTA[tipo]} salva para {data:%d/%m}" if tipo != "exame" \
+            else f"Exame salvo para {data:%d/%m}"
+        st.rerun()
+
+
+@st.dialog("Nova consulta ou exame")
+def nova_consulta(repo) -> None:
+    _form_consulta(repo, None)
+
+
+@st.dialog("Editar consulta ou exame")
+def editar_consulta(repo, c: Consulta) -> None:
+    _form_consulta(repo, c)
+    st.divider()
+    with st.container(key="perigo_excluir_consulta"):
+        if st.toggle("Quero apagar este compromisso", key=f"conf_exc_cons_{c.id}"):
+            if st.button("Apagar", icon=":material/delete:", width="stretch", key=f"exc_cons_{c.id}"):
+                repo.excluir_consulta(c.id)
+                st.session_state["_aviso"] = "Compromisso apagado"
+                st.rerun()
 
 
 @st.dialog("Cuidador")

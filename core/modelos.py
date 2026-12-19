@@ -148,3 +148,40 @@ class SinalVital:
         if self.tipo == "pressao":
             return self.valor1 < META_PRESSAO[0] and (self.valor2 or 0) < META_PRESSAO[1]
         return META_GLICEMIA[0] <= self.valor1 <= META_GLICEMIA[1]
+
+
+TIPOS_CONSULTA = {"consulta": "Consulta", "exame": "Exame", "retorno": "Retorno"}
+
+
+@dataclass
+class Consulta:
+    id: str
+    tipo: str
+    titulo: str
+    data: date
+    hora: str | None = None
+    local: str = ""
+    observacao: str = ""
+
+    @classmethod
+    def de_dict(cls, d: dict) -> "Consulta":
+        return cls(id=str(d["id"]), tipo=d.get("tipo") or "consulta", titulo=d["titulo"],
+                   data=para_data(d["data"]), hora=d.get("hora") or None,
+                   local=d.get("local") or "", observacao=d.get("observacao") or "")
+
+    @property
+    def nome_tipo(self) -> str:
+        return TIPOS_CONSULTA.get(self.tipo, "Consulta")
+
+    def dias_ate(self, dia: date) -> int:
+        return (self.data - dia).days
+
+    def quando(self, dia: date) -> str:
+        n = self.dias_ate(dia)
+        hora = f" às {self.hora}" if self.hora else ""
+        if n == 0:
+            return f"Hoje{hora}"
+        if n == 1:
+            return f"Amanhã{hora}"
+        semana = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"][self.data.weekday()]
+        return f"{semana.capitalize()}, {self.data:%d/%m}{hora}" + (f" · em {n} dias" if 1 < n <= 30 else "")

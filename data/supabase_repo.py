@@ -9,7 +9,7 @@ from datetime import date, datetime
 
 from supabase import Client
 
-from core.tempo import agora
+from core.tempo import agora, para_datetime
 
 PERFIL_PADRAO = {
     "nome": "", "fonte": "padrao", "paleta": "petroleo", "alerta_cuidador": True,
@@ -90,6 +90,18 @@ class SupabaseRepo:
     def aceitar_convite(self, codigo_hash: str, cuidador_id: str) -> str | None:
         r = self.c.rpc("aceitar_convite", {"p_codigo_hash": codigo_hash, "p_cuidador": cuidador_id}).execute()
         return str(r.data) if r.data else None
+
+    def ver_convite(self, codigo_hash: str) -> dict | None:
+        """Devolve paciente_id, nome, valido (sem gastar o código)."""
+        r = (self._t("convites").select("paciente_id,expira_em,usado_em").eq("codigo_hash", codigo_hash)
+             .limit(1).execute())
+        if not r.data:
+            return None
+        c = r.data[0]
+        p = self._t("perfis").select("nome").eq("usuario_id", c["paciente_id"]).limit(1).execute()
+        valido = not c["usado_em"] and para_datetime(c["expira_em"]) > agora()
+        return {"paciente_id": str(c["paciente_id"]), "nome": (p.data[0]["nome"] if p.data else "") or "",
+                "valido": valido}
 
     def listar_pacientes(self, cuidador_id: str) -> list[dict]:
         return self.c.rpc("listar_pacientes", {"p_cuidador": cuidador_id}).execute().data or []

@@ -5,10 +5,10 @@ import streamlit as st
 
 from data import obter_repositorio
 from services.autenticacao import ErroConta
-from services.compartilhar import (CONVITE_HORAS, aceitar, gerar_convite, link_convite, mensagem_whatsapp,
-                                   nome_exibicao)
+from services.compartilhar import (CONVITE_HORAS, ERRO_PROPRIO, aceitar, consultar, gerar_convite, link_convite,
+                                   mensagem_whatsapp, nome_exibicao)
 from ui.componentes import e, html
-from ui.sessao import trocar_conta, usuario_atual
+from ui.sessao import sair, trocar_conta, usuario_atual
 
 
 def aceitar_codigo(codigo: str) -> bool:
@@ -29,6 +29,55 @@ def aceitar_codigo(codigo: str) -> bool:
     st.session_state["aba"] = "hoje"
     st.session_state["_aviso"] = f"Pronto! Agora você acompanha {nome or 'esta pessoa'}."
     return True
+
+
+def _esquecer_convite() -> None:
+    st.session_state.pop("_convite", None)
+    st.query_params.pop("convite", None)
+
+
+def _aceitar_do_cartao(codigo: str) -> None:
+    _esquecer_convite()
+    if not aceitar_codigo(codigo):
+        st.session_state["_aviso_erro"] = st.session_state.pop("_erro_convite", "")
+
+
+def _outra_conta(codigo: str) -> None:
+    sair()
+    st.session_state["_convite"] = codigo
+    st.query_params["convite"] = codigo
+
+
+def cartao_convite(codigo: str) -> None:
+    """Quem já estava conectado abriu um link de convite: pergunta antes de aceitar."""
+    usuario = usuario_atual() or {}
+    try:
+        info = consultar(obter_repositorio(), codigo)
+        acompanha = {str(p["id"]) for p in obter_repositorio().listar_pacientes(usuario.get("id", ""))}
+    except Exception:
+        info, acompanha = None, set()
+    with st.container(key="card_convite"):
+        st.subheader("Convite recebido")
+        if info and info["paciente_id"] == usuario.get("id"):
+            st.write(ERRO_PROPRIO)
+            st.button("Entendi", type="primary", width="stretch", key="conv_ok", on_click=_esquecer_convite)
+            return
+        if info and info["paciente_id"] in acompanha:
+            st.write(f"Você já acompanha {info['nome'] or 'esta pessoa'}. Escolha o nome no topo da tela.")
+            st.button("Entendi", type="primary", width="stretch", key="conv_ok", on_click=_esquecer_convite)
+            return
+        if not info or not info["valido"]:
+            st.write("Este convite venceu ou já foi usado. Peça um código novo para a pessoa.")
+            st.button("Entendi", type="primary", width="stretch", key="conv_ok", on_click=_esquecer_convite)
+            return
+        quem = info["nome"] or "Uma pessoa"
+        st.write(f"**{quem}** convidou você para acompanhar os remédios no DoseCerta.")
+        html(f'<p class="dc dc-mu">Você está conectado como <b style="color:var(--ink)">{e(usuario.get("email", ""))}</b>.</p>')
+        st.button("Aceitar com esta conta", type="primary", width="stretch", icon=":material/group_add:",
+                  key="conv_aceitar", on_click=_aceitar_do_cartao, args=(codigo,))
+        st.button("Entrar com outra conta", width="stretch", icon=":material/switch_account:", key="conv_outra",
+                  on_click=_outra_conta, args=(codigo,))
+        st.button("Agora não", type="tertiary", width="stretch", key="conv_nao", on_click=_esquecer_convite)
 
 
 def form_codigo(chave: str) -> None:

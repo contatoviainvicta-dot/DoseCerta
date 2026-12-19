@@ -60,6 +60,7 @@ def _pedir(**acao) -> None:
 def iniciar_sessao(usuario: dict, lembrar: bool = False) -> None:
     st.session_state[_CHAVE] = usuario
     st.session_state.pop("_saiu", None)
+    st.session_state["_entrou_agora"] = True     # entrou pelo formulário (não pela lembrança do aparelho)
     if not lembrar:
         return
     try:

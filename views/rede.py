@@ -11,6 +11,7 @@ from services.exemplo import carregar_exemplo
 from ui.componentes import chip, e, html, svg, titulo_tela
 from ui.dialogos import editar_cuidador
 from ui.sessao import sair, usuario_atual
+from views import telegram
 
 
 def _salvar(repo, campo: str, chave: str) -> None:
@@ -48,6 +49,8 @@ def render(repo, perfil: Perfil) -> None:
             st.write("Cadastre um familiar ou cuidador para avisá-lo quando uma dose atrasar ou um remédio estiver acabando.")
             if st.button("Cadastrar cuidador", type="primary", width="stretch", key="cuid_novo"):
                 editar_cuidador(repo, perfil)
+
+    telegram.render(repo, perfil)
 
     with st.container(key="card_alertas"):
         st.subheader("Alertas e lembretes")

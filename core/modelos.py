@@ -24,6 +24,11 @@ class Perfil:
     cuidador_relacao: str | None = None
     cuidador_telefone: str | None = None
     iniciado_em: date | None = None
+    telegram_chat_id: int | None = None
+    telegram_codigo: str | None = None
+    lembrete_telegram: bool = True
+    cuidador_telegram_chat_id: int | None = None
+    cuidador_telegram_codigo: str | None = None
 
     @classmethod
     def de_dict(cls, d: dict | None) -> "Perfil":

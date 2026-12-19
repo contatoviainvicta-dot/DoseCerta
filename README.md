@@ -17,7 +17,8 @@ dosecerta/
 │   ├── 01_schema.sql           # tabelas
 │   ├── 02_funcoes.sql          # marcar/desmarcar dose e repor estoque (atômico)
 │   ├── 03_seguranca.sql        # RLS: só o app acessa os dados
-│   └── 04_contas.sql           # contas com e-mail e senha; cada conta vê só os seus dados
+│   ├── 04_contas.sql           # contas com e-mail e senha; cada conta vê só os seus dados
+│   └── 05_telegram.sql         # lembretes pelo Telegram (roda dentro do Supabase a cada 30 s)
 ├── core/                       # base do sistema
 │   ├── config.py               # constantes, paletas, metas, regras de alerta
 │   ├── tempo.py                # datas e horas no fuso do paciente
@@ -33,6 +34,7 @@ dosecerta/
 │   ├── adesao.py               # adesão dos últimos 30 dias
 │   ├── alertas.py              # links de WhatsApp e som do alarme
 │   ├── autenticacao.py         # criar conta, entrar, senha com hash (scrypt)
+│   ├── leitor_receita.py       # lê a foto da receita com o Claude (API da Anthropic)
 │   ├── relatorio_pdf.py        # PDF para o médico
 │   └── exemplo.py              # dados de exemplo
 ├── ui/                         # peças visuais
@@ -43,6 +45,7 @@ dosecerta/
 │   └── vigia.py                # lembretes a cada minuto
 └── views/                      # as telas
     ├── login.py                # entrar / criar conta
+    ├── telegram.py             # cartão "Lembretes no Telegram" (tela Rede)
     ├── hoje.py
     ├── estoque.py
     ├── relatorios.py
@@ -54,9 +57,29 @@ Regra das camadas: `views` → `services` → `core`; só `data` conversa com o 
 ## 1. Supabase (banco)
 
 1. Crie um projeto em supabase.com.
-2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql` e `04_contas.sql`.
+2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql`, `04_contas.sql` e `05_telegram.sql`.
 3. **Project Settings › API**: copie a **Project URL** e a chave **service_role** (ou a *secret key* `sb_secret_...`).
    Essa chave dá acesso total: ela fica só nos Secrets do Streamlit, nunca no GitHub.
+
+### Lembretes pelo Telegram (opcional, gratuito)
+
+1. No Telegram, abra o **@BotFather**, envie `/newbot`, escolha um nome e um usuário terminado em `bot`.
+   Ele responde com um **token** (algo como `123456:ABC...`).
+2. No **SQL Editor** do Supabase, rode (com os seus dados):
+
+```sql
+insert into public.configuracoes (chave, valor) values
+  ('telegram_token', 'COLE-AQUI-O-TOKEN'),
+  ('telegram_bot',   'UsuarioDoSeuRoboBot')
+on conflict (chave) do update set valor = excluded.valor;
+```
+
+3. No app, tela **Rede › Lembretes no Telegram › Conectar meu Telegram**.
+
+O Supabase roda `telegram_tick()` a cada 30 segundos (pg_cron) e fala com o Telegram (pg_net): envia o lembrete
+na hora, repete após 30 min, avisa o cuidador após 1 hora e avisa remédio acabando (a partir das 9h).
+O botão "Tomei" marca a dose em até 1 minuto. Para conferir se o relógio está rodando:
+`select * from cron.job_run_details order by start_time desc limit 5;`
 
 ## 2. GitHub (código)
 
@@ -73,6 +96,7 @@ Pelo site: **Add file › Upload files** e arraste o conteúdo da pasta.
 SUPABASE_URL = "https://SEU-PROJETO.supabase.co"
 SUPABASE_KEY = "sua-chave-service-role"
 FUSO_HORARIO = "America/Sao_Paulo"
+ANTHROPIC_API_KEY = "sk-ant-..."   # opcional: leitura de receita por foto
 ```
 
 3. **Deploy**. No celular, abra o endereço e use "Adicionar à tela inicial".
@@ -91,6 +115,8 @@ Para usar o Supabase local, copie `.streamlit/secrets.toml.example` para `.strea
 
 - Cada conta (e-mail e senha) tem seus próprios remédios e dados. Os dados criados antes do login ficam com a primeira conta.
 - Não há "esqueci minha senha" por e-mail. Para trocar a senha de alguém, apague a linha da conta na tabela `usuarios` do Supabase e crie a conta de novo (isso apaga os dados dela).
+- Leitura de receita: a IA preenche o formulário e a pessoa confere antes de salvar. Cada leitura é cobrada na conta da Anthropic; a foto não fica guardada no app.
+- No plano gratuito, o Supabase pode pausar um projeto que fica muitos dias sem uso; aí os lembretes do Telegram param até ele ser reativado no painel.
 - Ao atualizar a página (F5) ou fechar o navegador, é preciso entrar de novo.
 - Lembretes e alarme tocam com o app aberto; o Streamlit não envia notificação com o app fechado.
 - O aviso ao cuidador abre o WhatsApp com a mensagem pronta; o envio é manual.

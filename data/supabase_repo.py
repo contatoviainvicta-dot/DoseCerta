@@ -40,6 +40,11 @@ class SupabaseRepo:
     def adotar_dados_antigos(self, usuario_id: str) -> None:
         self.c.rpc("adotar_dados_antigos", {"p_usuario": usuario_id}).execute()
 
+    # ---------- configurações ----------
+    def obter_config(self, chave: str) -> str | None:
+        r = self._t("configuracoes").select("valor").eq("chave", chave).limit(1).execute()
+        return r.data[0]["valor"] if r.data else None
+
     # ---------- perfil ----------
     def obter_perfil(self) -> dict:
         r = self._t("perfis").select("*").eq("usuario_id", self.uid).limit(1).execute()

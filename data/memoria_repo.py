@@ -39,6 +39,10 @@ class MemoriaRepo:
     def adotar_dados_antigos(self, usuario_id: str) -> None:
         pass
 
+    # ---------- configurações ----------
+    def obter_config(self, chave: str) -> str | None:
+        return None  # sem Supabase não há robô do Telegram
+
     # ---------- perfil ----------
     def obter_perfil(self) -> dict:
         return dict(self.db["perfil"])

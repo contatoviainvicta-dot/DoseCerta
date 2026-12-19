@@ -10,6 +10,7 @@ from services.alertas import link_whatsapp, telefone_internacional
 from services.exemplo import carregar_exemplo
 from ui.componentes import chip, e, html, svg, titulo_tela
 from ui.dialogos import editar_cuidador
+from ui.sessao import sair, usuario_atual
 
 
 def _salvar(repo, campo: str, chave: str) -> None:
@@ -81,9 +82,17 @@ def render(repo, perfil: Perfil) -> None:
                 st.session_state["aba"] = "hoje"
                 st.rerun()
         with c2.popover("Apagar tudo", width="stretch"):
-            st.write("Remédios, histórico, sinais vitais e cuidador serão apagados. Não dá para desfazer.")
+            st.write("Remédios, histórico, sinais vitais e cuidador desta conta serão apagados. "
+                     "Não dá para desfazer.")
             with st.container(key="perigo_apagar"):
                 if st.button("Apagar tudo", width="stretch", key="conf_apagar"):
                     repo.apagar_tudo()
                     st.session_state["aba"] = "hoje"
                     st.rerun()
+
+    with st.container(key="card_conta"):
+        st.subheader("Sua conta")
+        usuario = usuario_atual() or {}
+        html(f'<p class="dc dc-mu">Você entrou como <b style="color:var(--ink)">{e(usuario.get("email", ""))}</b></p>')
+        st.button("Sair da conta", width="stretch", icon=":material/logout:", key="sair", on_click=sair)
+        st.caption("Para entrar de novo, use o mesmo e-mail e senha.")

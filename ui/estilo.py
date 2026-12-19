@@ -72,6 +72,13 @@ h1,h2,h3{color:var(--ink)}
 /* alarme: o player fica escondido */
 .st-key-alarme{position:absolute;width:1px;height:1px;overflow:hidden;opacity:0}
 
+/* tela de entrada */
+.dc-login{text-align:center;padding:2rem 0 1.2rem}
+.dc-logo{width:5rem;height:5rem;margin:0 auto .8rem;border-radius:24px;background:var(--p);color:#fff;display:flex;align-items:center;justify-content:center}
+.stApp .dc-login h1{font-size:2.2rem!important;margin:0;padding:0;color:var(--p)}
+.stApp .dc-login p{color:var(--mu);font-size:1.15rem;margin:.2rem 0 0}
+.st-key-card_conta .dc-mu{word-break:break-all}
+
 /* componentes em HTML */
 .dc-top{background:var(--p);color:#fff;border-radius:22px;padding:1.3rem 1.2rem 1.2rem}
 .dc-top p,.dc-top h1{color:#fff!important;margin:0}

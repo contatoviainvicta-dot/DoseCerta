@@ -11,6 +11,7 @@ from services.estoque import analisar
 from services.exemplo import carregar_exemplo
 from ui.componentes import aviso, barra, chip, e, html, svg
 from ui.dialogos import novo_medicamento
+from ui.sessao import sair
 
 _ICONE_TURNO = {"Manhã": "manha", "Tarde": "tarde", "Noite": "noite"}
 
@@ -47,6 +48,8 @@ def _boas_vindas(repo) -> None:
         if st.button("Ver com dados de exemplo", width="stretch", key="ini_exemplo"):
             carregar_exemplo(repo, nome.strip())
             st.rerun()
+    st.button("Sair da conta", type="tertiary", width="stretch", icon=":material/logout:", key="ini_sair",
+              on_click=sair)
 
 
 def render(repo, perfil: Perfil) -> None:

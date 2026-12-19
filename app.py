@@ -1,18 +1,16 @@
 """DoseCerta — ponto de entrada.  Rode com:  streamlit run app.py"""
-import hmac
-
 import streamlit as st
 
 st.set_page_config(page_title="DoseCerta", page_icon=":material/medication:", layout="centered",
                    initial_sidebar_state="collapsed")
 
-from core.config import segredo  # noqa: E402
 from core.modelos import Medicamento, Perfil  # noqa: E402
 from data import obter_repositorio  # noqa: E402
 from services.estoque import precisam_reposicao  # noqa: E402
 from ui.estilo import aplicar_estilo  # noqa: E402
+from ui.sessao import usuario_atual  # noqa: E402
 from ui.vigia import vigia  # noqa: E402
-from views import estoque, hoje, rede, relatorios  # noqa: E402
+from views import estoque, hoje, login, rede, relatorios  # noqa: E402
 
 ABAS = {
     "hoje": ("Hoje", ":material/today:", hoje.render),
@@ -22,38 +20,24 @@ ABAS = {
 }
 
 
-def senha_ok() -> bool:
-    senha = segredo("APP_SENHA")
-    if not senha or st.session_state.get("_autenticado"):
-        return True
-    aplicar_estilo(Perfil())
-    st.title("DoseCerta")
-    with st.form("entrar", border=False):
-        tentativa = st.text_input("Senha", type="password")
-        if st.form_submit_button("Entrar", type="primary", width="stretch"):
-            if hmac.compare_digest(tentativa.encode(), str(senha).encode()):
-                st.session_state["_autenticado"] = True
-                st.rerun()
-            st.error("Senha incorreta.")
-    return False
-
-
 def ir_para(aba: str) -> None:
     st.session_state["aba"] = aba
     st.query_params["aba"] = aba
 
 
 def main() -> None:
-    if not senha_ok():
+    usuario = usuario_atual()
+    if not usuario:
+        login.render()
         st.stop()
 
-    repo = obter_repositorio()
+    repo = obter_repositorio(usuario["id"])
     try:
         perfil = Perfil.de_dict(repo.obter_perfil())
     except Exception as erro:  # banco fora do ar ou tabelas não criadas
         aplicar_estilo(Perfil())
         st.error("Não consegui acessar o banco de dados. Confira os Secrets e se os arquivos da pasta "
-                 "database/ foram executados no Supabase.")
+                 "database/ (01 a 04) foram executados no Supabase.")
         st.caption(type(erro).__name__)
         st.stop()
 

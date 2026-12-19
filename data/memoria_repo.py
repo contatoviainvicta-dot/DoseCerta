@@ -13,12 +13,31 @@ from data.supabase_repo import PERFIL_PADRAO
 
 
 class MemoriaRepo:
-    def __init__(self, armazem: dict):
-        self.db = armazem
+    def __init__(self, armazem: dict, usuario_id: str | None = None):
+        self.contas = armazem.setdefault("usuarios", {})       # e-mail -> conta
+        self.db = armazem.setdefault("dados", {}).setdefault(usuario_id or "-", {})
+        self._preparar()
+
+    def _preparar(self) -> None:
         self.db.setdefault("perfil", dict(PERFIL_PADRAO))
         self.db.setdefault("medicamentos", [])
         self.db.setdefault("doses", [])
         self.db.setdefault("sinais", [])
+
+    # ---------- contas ----------
+    def buscar_usuario(self, email: str) -> dict | None:
+        c = self.contas.get(email)
+        return dict(c) if c else None
+
+    def criar_usuario(self, email: str, senha_hash: str) -> dict:
+        self.contas[email] = {"id": str(uuid.uuid4()), "email": email, "senha_hash": senha_hash}
+        return dict(self.contas[email])
+
+    def registrar_acesso(self, usuario_id: str) -> None:
+        pass
+
+    def adotar_dados_antigos(self, usuario_id: str) -> None:
+        pass
 
     # ---------- perfil ----------
     def obter_perfil(self) -> dict:
@@ -95,7 +114,7 @@ class MemoriaRepo:
     # ---------- manutenção ----------
     def apagar_tudo(self) -> None:
         self.db.clear()
-        self.__init__(self.db)
+        self._preparar()
 
 
 def _serial(dados: dict) -> dict:

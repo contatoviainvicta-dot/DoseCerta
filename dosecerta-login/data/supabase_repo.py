@@ -1,0 +1,116 @@
+"""Repositório que grava no Supabase (Postgres).
+
+Cada instância trabalha com uma conta só (usuario_id): toda leitura e gravação
+filtra pelo dono, então uma conta nunca vê os dados de outra.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime
+
+from supabase import Client
+
+from core.tempo import agora
+
+PERFIL_PADRAO = {
+    "nome": "", "fonte": "padrao", "paleta": "petroleo", "alerta_cuidador": True,
+    "alerta_sonoro": True, "lembrete_agua": False, "cuidador_nome": None,
+    "cuidador_relacao": None, "cuidador_telefone": None, "iniciado_em": None,
+}
+
+
+class SupabaseRepo:
+    def __init__(self, cliente: Client, usuario_id: str | None = None):
+        self.c = cliente
+        self.uid = usuario_id
+
+    def _t(self, tabela: str):
+        return self.c.table(tabela)
+
+    # ---------- contas ----------
+    def buscar_usuario(self, email: str) -> dict | None:
+        r = self._t("usuarios").select("id,email,senha_hash").eq("email", email).limit(1).execute()
+        return r.data[0] if r.data else None
+
+    def criar_usuario(self, email: str, senha_hash: str) -> dict:
+        return self._t("usuarios").insert({"email": email, "senha_hash": senha_hash}).execute().data[0]
+
+    def registrar_acesso(self, usuario_id: str) -> None:
+        self._t("usuarios").update({"ultimo_acesso": agora().isoformat()}).eq("id", usuario_id).execute()
+
+    def adotar_dados_antigos(self, usuario_id: str) -> None:
+        self.c.rpc("adotar_dados_antigos", {"p_usuario": usuario_id}).execute()
+
+    # ---------- perfil ----------
+    def obter_perfil(self) -> dict:
+        r = self._t("perfis").select("*").eq("usuario_id", self.uid).limit(1).execute()
+        if r.data:
+            return r.data[0]
+        self._t("perfis").upsert({"usuario_id": self.uid}).execute()
+        return dict(PERFIL_PADRAO)
+
+    def salvar_perfil(self, **campos) -> None:
+        campos = {k: (v.isoformat() if isinstance(v, date) else v) for k, v in campos.items()}
+        campos["atualizado_em"] = agora().isoformat()
+        self._t("perfis").upsert({"usuario_id": self.uid, **campos}).execute()
+
+    # ---------- medicamentos ----------
+    def listar_medicamentos(self) -> list[dict]:
+        return self._t("medicamentos").select("*").eq("usuario_id", self.uid).eq("ativo", True).order("nome").execute().data
+
+    def criar_medicamento(self, dados: dict) -> dict:
+        return self._t("medicamentos").insert({**_serial(dados), "usuario_id": self.uid}).execute().data[0]
+
+    def atualizar_medicamento(self, med_id: str, dados: dict) -> None:
+        self._t("medicamentos").update(_serial(dados)).eq("id", med_id).eq("usuario_id", self.uid).execute()
+
+    def excluir_medicamento(self, med_id: str) -> None:
+        # exclusão lógica: o histórico de doses continua valendo nos relatórios
+        self._t("medicamentos").update({"ativo": False}).eq("id", med_id).eq("usuario_id", self.uid).execute()
+
+    def repor_estoque(self, med_id: str, quantidade: int) -> None:
+        self.c.rpc("repor_estoque", {"p_usuario": self.uid, "p_medicamento": med_id, "p_quantidade": int(quantidade)}).execute()
+
+    # ---------- doses ----------
+    def doses_no_periodo(self, inicio: date, fim: date) -> list[dict]:
+        return (self._t("doses_tomadas").select("medicamento_id,data,horario,tomado_em")
+                .eq("usuario_id", self.uid).gte("data", inicio.isoformat()).lte("data", fim.isoformat()).execute().data)
+
+    def marcar_dose(self, med_id: str, dia: date, horario: str, tomado_em: datetime | None = None) -> None:
+        self.c.rpc("marcar_dose", {
+            "p_usuario": self.uid, "p_medicamento": med_id, "p_data": dia.isoformat(), "p_horario": horario,
+            "p_tomado_em": (tomado_em or agora()).isoformat(),
+        }).execute()
+
+    def desmarcar_dose(self, med_id: str, dia: date, horario: str) -> None:
+        self.c.rpc("desmarcar_dose", {"p_usuario": self.uid, "p_medicamento": med_id,
+                                          "p_data": dia.isoformat(), "p_horario": horario}).execute()
+
+    def inserir_doses(self, linhas: list[dict]) -> None:
+        if linhas:
+            self._t("doses_tomadas").upsert([{**_serial(l), "usuario_id": self.uid} for l in linhas],
+                                                 on_conflict="medicamento_id,data,horario").execute()
+
+    # ---------- sinais vitais ----------
+    def listar_sinais(self, desde: datetime) -> list[dict]:
+        return (self._t("sinais_vitais").select("*").eq("usuario_id", self.uid).gte("medido_em", desde.isoformat())
+                .order("medido_em", desc=True).execute().data)
+
+    def criar_sinal(self, tipo: str, valor1: int, valor2: int | None, medido_em: datetime | None = None) -> None:
+        self._t("sinais_vitais").insert({
+            "usuario_id": self.uid, "tipo": tipo, "valor1": int(valor1), "valor2": int(valor2) if valor2 is not None else None,
+            "medido_em": (medido_em or agora()).isoformat(),
+        }).execute()
+
+    def excluir_sinal(self, sinal_id: str) -> None:
+        self._t("sinais_vitais").delete().eq("id", sinal_id).eq("usuario_id", self.uid).execute()
+
+    # ---------- manutenção ----------
+    def apagar_tudo(self) -> None:
+        """Apaga os dados desta conta (a conta continua existindo)."""
+        self._t("medicamentos").delete().eq("usuario_id", self.uid).execute()  # doses saem em cascata
+        self._t("sinais_vitais").delete().eq("usuario_id", self.uid).execute()
+        self._t("perfis").upsert({"usuario_id": self.uid, **PERFIL_PADRAO}).execute()
+
+
+def _serial(dados: dict) -> dict:
+    return {k: (v.isoformat() if isinstance(v, (date, datetime)) else v) for k, v in dados.items()}

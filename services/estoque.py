@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from core.config import ESTOQUE_DIAS_AMARELO, ESTOQUE_DIAS_VERMELHO
 from core.modelos import Medicamento, plural
+from core.tempo import hoje
 
 
 @dataclass
@@ -31,6 +32,10 @@ def analisar(m: Medicamento) -> InfoEstoque:
     else:
         nivel = "ok"
     pct = min(100, round(m.estoque / (m.caixa or 1) * 100))
+    faltam = m.dias_restantes(hoje())
+    if faltam is not None and dias is not None and dias >= faltam:
+        # tratamento com prazo: a caixa dá até o último dia, então não precisa comprar
+        return InfoEstoque(dias=dias, nivel="ok", percentual=pct, texto="Dá até o fim do tratamento")
     if nivel == "ok":
         texto = "Sem horários definidos" if dias is None else f"Estoque para {dias} dias"
     else:

@@ -107,9 +107,11 @@ def _cartao_dose(repo, d: Dose) -> None:
     rotulo = {"tomada": (f"Tomado às {d.tomado_em.strftime('%H:%M')}" if d.tomado_em else "Tomado", "ok"),
               "atrasada": ("Atrasada", "bad"), "agora": ("Hora de tomar", "wa"), "pendente": ("Pendente", "")}[d.status]
     instr = f" · <b>{e(d.med.instrucao)}</b>" if d.med.instrucao else ""
+    prazo = d.med.texto_prazo(hoje())
+    prazo = f'<div style="margin-top:.45rem">{chip(prazo, "wa" if prazo.startswith("Último") else "")}</div>' if prazo else ""
     with st.container(key=f"dose_{d.status}_{d.chave}"):
         html(f'<div class="dc"><div class="dc-row"><span class="dc-hora">{d.horario}</span>{chip(*rotulo)}</div>'
-             f'<p class="dc-nome">{e(d.med.nome_completo)}</p><p class="dc-mu">{e(d.med.por_dose)}{instr}</p></div>')
+             f'<p class="dc-nome">{e(d.med.nome_completo)}</p><p class="dc-mu">{e(d.med.por_dose)}{instr}</p>{prazo}</div>')
         st.button("Tomado" if d.tomada else "Marcar como tomado", type="primary", width="stretch",
                   icon=":material/check:" if d.tomada else ":material/medication:",
                   key=f"{'ok' if d.tomada else 'tomar'}_{d.chave}", on_click=_alternar_dose, args=(repo, d),

@@ -60,7 +60,9 @@ class SupabaseRepo:
 
     # ---------- medicamentos ----------
     def listar_medicamentos(self) -> list[dict]:
-        return self._t("medicamentos").select("*").eq("usuario_id", self.uid).eq("ativo", True).order("nome").execute().data
+        # ativos e ainda dentro do prazo (ate vazio = uso contínuo)
+        return (self._t("medicamentos").select("*").eq("usuario_id", self.uid).eq("ativo", True)
+                .or_(f"ate.is.null,ate.gte.{agora().date().isoformat()}").order("nome").execute().data)
 
     def criar_medicamento(self, dados: dict) -> dict:
         return self._t("medicamentos").insert({**_serial(dados), "usuario_id": self.uid}).execute().data[0]

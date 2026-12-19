@@ -33,7 +33,7 @@ def mapa_tomadas(linhas: list[dict]) -> dict[tuple[str, str, str], datetime]:
 def doses_do_dia(meds: list[Medicamento], tomadas: dict, dia: date, momento: datetime | None = None) -> list[Dose]:
     doses = []
     for m in meds:
-        if m.desde and m.desde > dia:
+        if not m.vigente_em(dia):
             continue
         for h in m.horarios:
             t = tomadas.get((m.id, dia.isoformat(), h))
@@ -52,4 +52,4 @@ def atrasadas(doses: list[Dose]) -> list[Dose]:
 
 
 def esperadas_no_dia(meds: list[Medicamento], dia: date) -> list[tuple[str, str]]:
-    return [(m.id, h) for m in meds if not (m.desde and m.desde > para_data(dia)) for h in m.horarios]
+    return [(m.id, h) for m in meds if m.vigente_em(para_data(dia)) for h in m.horarios]

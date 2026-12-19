@@ -4,6 +4,7 @@ from __future__ import annotations
 import streamlit as st
 
 from core.modelos import Medicamento, Perfil
+from core.tempo import hoje
 from services.alertas import link_compra, link_whatsapp, msg_estoque
 from services.estoque import ordenar_por_urgencia
 from ui.componentes import aviso, barra, e, html, selo, titulo_tela
@@ -36,7 +37,8 @@ def render(repo, perfil: Perfil) -> None:
     for m, info in itens:
         with st.container(key=f"est_{info.nivel}_{m.id.replace('-', '')}"):
             html(f'<div class="dc"><p class="dc-nome" style="margin-top:0!important">{e(m.nome_completo)}</p>'
-                 f'<p class="dc-mu" style="margin-bottom:.7rem">{m.estoque} de {m.caixa} na caixa · {m.uso_diario} por dia</p>'
+                 f'<p class="dc-mu" style="margin-bottom:.7rem">{m.estoque} de {m.caixa} na caixa · {m.uso_diario} por dia'
+                 f'{" · " + e(m.texto_prazo(hoje())) if m.ate else ""}</p>'
                  f'{barra(info.percentual, _COR[info.nivel], fina=True, rotulo="Estoque")}'
                  f'<div style="margin-top:.7rem">{selo(info.texto, info.nivel)}</div></div>')
             if info.alerta:

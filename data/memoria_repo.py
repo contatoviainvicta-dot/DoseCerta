@@ -55,7 +55,9 @@ class MemoriaRepo:
         return next((m for m in self.db["medicamentos"] if m["id"] == med_id), None)
 
     def listar_medicamentos(self) -> list[dict]:
-        return sorted((dict(m) for m in self.db["medicamentos"] if m.get("ativo", True)), key=lambda m: m["nome"])
+        dia = agora().date().isoformat()
+        return sorted((dict(m) for m in self.db["medicamentos"]
+                       if m.get("ativo", True) and (not m.get("ate") or m["ate"] >= dia)), key=lambda m: m["nome"])
 
     def criar_medicamento(self, dados: dict) -> dict:
         med = {"id": str(uuid.uuid4()), "ativo": True, "desde": agora().date().isoformat(), **_serial(dados)}

@@ -59,6 +59,7 @@ class Medicamento:
     estoque: int = 0
     caixa: int = 30
     desde: date | None = None
+    ate: date | None = None          # último dia do tratamento; None = uso contínuo
 
     @classmethod
     def de_dict(cls, d: dict) -> "Medicamento":
@@ -68,7 +69,24 @@ class Medicamento:
             horarios=sorted(d.get("horarios") or []), instrucao=d.get("instrucao") or "",
             estoque=int(d.get("estoque") or 0), caixa=int(d.get("caixa") or 30),
             desde=para_data(d["desde"]) if d.get("desde") else None,
+            ate=para_data(d["ate"]) if d.get("ate") else None,
         )
+
+    def vigente_em(self, dia: date) -> bool:
+        """O remédio faz parte da rotina neste dia?"""
+        return not (self.desde and self.desde > dia) and not (self.ate and self.ate < dia)
+
+    def dias_restantes(self, dia: date) -> int | None:
+        """Quantos dias de tratamento faltam, contando hoje (None = uso contínuo)."""
+        return (self.ate - dia).days + 1 if self.ate else None
+
+    def texto_prazo(self, dia: date) -> str:
+        faltam = self.dias_restantes(dia)
+        if faltam is None:
+            return ""
+        if faltam <= 1:
+            return "Último dia hoje"
+        return f"Até {self.ate:%d/%m} · faltam {faltam} dias"
 
     @property
     def nome_completo(self) -> str:

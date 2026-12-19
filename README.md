@@ -18,7 +18,8 @@ dosecerta/
 │   ├── 02_funcoes.sql          # marcar/desmarcar dose e repor estoque (atômico)
 │   ├── 03_seguranca.sql        # RLS: só o app acessa os dados
 │   ├── 04_contas.sql           # contas com e-mail e senha; cada conta vê só os seus dados
-│   └── 05_telegram.sql         # lembretes pelo Telegram (roda dentro do Supabase a cada 30 s)
+│   ├── 05_telegram.sql         # lembretes pelo Telegram (roda dentro do Supabase a cada 30 s)
+│   └── 06_prazo.sql            # remédio com prazo ("tomar até"), ex.: antibiótico por 7 dias
 ├── core/                       # base do sistema
 │   ├── config.py               # constantes, paletas, metas, regras de alerta
 │   ├── tempo.py                # datas e horas no fuso do paciente
@@ -57,7 +58,7 @@ Regra das camadas: `views` → `services` → `core`; só `data` conversa com o 
 ## 1. Supabase (banco)
 
 1. Crie um projeto em supabase.com.
-2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql`, `04_contas.sql` e `05_telegram.sql`.
+2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql`, `04_contas.sql`, `05_telegram.sql` e `06_prazo.sql`.
 3. **Project Settings › API**: copie a **Project URL** e a chave **service_role** (ou a *secret key* `sb_secret_...`).
    Essa chave dá acesso total: ela fica só nos Secrets do Streamlit, nunca no GitHub.
 

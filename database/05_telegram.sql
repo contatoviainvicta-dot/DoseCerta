@@ -19,6 +19,7 @@ create table if not exists public.configuracoes (
 
 -- Ligação de cada conta com o Telegram
 alter table public.perfis add column if not exists telegram_chat_id          bigint;
+alter table public.medicamentos add column if not exists ate date;   -- último dia (arquivo 06)
 alter table public.perfis add column if not exists telegram_codigo           text unique;
 alter table public.perfis add column if not exists lembrete_telegram         boolean not null default true;
 alter table public.perfis add column if not exists cuidador_telegram_chat_id bigint;
@@ -250,6 +251,7 @@ begin
            split_part(h.horario, ':', 1)::int * 60 + split_part(h.horario, ':', 2)::int as hmin
       from perfis p
       join medicamentos m on m.usuario_id = p.usuario_id and m.ativo and m.desde <= v_hoje
+                         and (m.ate is null or m.ate >= v_hoje)
       cross join lateral unnest(m.horarios) as h(horario)
      where ((p.telegram_chat_id is not null and p.lembrete_telegram)
             or (p.cuidador_telegram_chat_id is not null and p.alerta_cuidador))
@@ -298,8 +300,11 @@ begin
              m.estoque / (m.qtd_por_dose * cardinality(m.horarios)) as dias
         from perfis p
         join medicamentos m on m.usuario_id = p.usuario_id and m.ativo
+                           and (m.ate is null or m.ate >= v_hoje)
        where (p.telegram_chat_id is not null or p.cuidador_telegram_chat_id is not null)
          and m.estoque / (m.qtd_por_dose * cardinality(m.horarios)) <= 3
+         -- tratamento com prazo: só avisa se a caixa não dá até o último dia
+         and (m.ate is null or m.estoque < m.qtd_por_dose * cardinality(m.horarios) * (m.ate - v_hoje + 1))
     loop
       if tg_registrar(r.usuario_id, r.med_id, v_hoje, '', 'estoque') then
         v_dose := '📦 ' || trim(r.nome || ' ' || r.dose) || ' está acabando: restam ' ||

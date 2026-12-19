@@ -1,13 +1,15 @@
 """Janelas de cadastro: remédio (digitar ou escanear receita) e cuidador."""
 from __future__ import annotations
 
-from datetime import time
+import hashlib
+from datetime import time, timedelta
 
 import streamlit as st
 
 from core.config import HORARIOS_PADRAO, INSTRUCOES, UNIDADES
 from core.modelos import Medicamento, Perfil
 from core.tempo import hoje
+from services import leitor_receita
 
 
 def _hora(txt: str) -> time:
@@ -15,8 +17,11 @@ def _hora(txt: str) -> time:
     return time(h, m)
 
 
-def _formulario_medicamento(repo, med: Medicamento | None) -> None:
-    p = f"f_{med.id if med else 'novo'}_"
+def _formulario_medicamento(repo, med: Medicamento | None, prefixo: str | None = None,
+                            ao_salvar=None) -> None:
+    """med com id = editar; sem id = novo já preenchido (ex.: lido da receita); None = novo vazio."""
+    editando = bool(med and med.id)
+    p = prefixo or f"f_{med.id if editando else 'novo'}_"
     nome = st.text_input("Nome do remédio", value=med.nome if med else "", placeholder="Ex.: Losartana", key=p + "nome")
     c1, c2 = st.columns(2)
     dose = c1.text_input("Dosagem", value=med.dose if med else "", placeholder="50mg", key=p + "dose")
@@ -26,14 +31,28 @@ def _formulario_medicamento(repo, med: Medicamento | None) -> None:
     atuais = med.horarios if med else []
     vezes = st.number_input("Quantas vezes por dia?", 1, 6, value=max(1, len(atuais)), key=p + "vezes")
     horarios = []
-    colunas = st.columns(2)
     for i in range(int(vezes)):
+        if i % 2 == 0:  # uma linha por par: no celular a ordem continua 1º, 2º, 3º...
+            colunas = st.columns(2)
         padrao = atuais[i] if i < len(atuais) else HORARIOS_PADRAO[i]
         t = colunas[i % 2].time_input(f"{i + 1}º horário", value=_hora(padrao), step=300, key=p + f"h{i}")
         horarios.append(t.strftime("%H:%M"))
     opcoes = INSTRUCOES + ([med.instrucao] if med and med.instrucao and med.instrucao not in INSTRUCOES else [])
     instr = st.selectbox("Instrução", opcoes, index=opcoes.index(med.instrucao) if med and med.instrucao in opcoes else None,
                          placeholder="Escolha ou escreva", accept_new_options=True, key=p + "instr")
+    continuo = med is None or med.ate is None
+    duracao = st.segmented_control("Por quanto tempo?", ["Uso contínuo", "Por alguns dias"],
+                                   default="Uso contínuo" if continuo else "Por alguns dias",
+                                   key=p + "dur", width="stretch") or "Uso contínuo"
+    inicio = med.desde if editando and med.desde else hoje()
+    ate = None
+    if duracao == "Por alguns dias":
+        dias_padrao = (med.ate - inicio).days + 1 if med and med.ate and med.ate >= inicio else 7
+        dias = st.number_input("Quantos dias de tratamento?", 1, 365, value=min(max(dias_padrao, 1), 365),
+                               key=p + "dias")
+        ate = inicio + timedelta(days=int(dias) - 1)
+        st.caption(f"Começou em {inicio:%d/%m}. Último dia: **{ate:%d/%m/%Y}**. "
+                   "Depois disso o remédio sai da rotina sozinho.")
     c3, c4 = st.columns(2)
     estoque = c3.number_input("Tenho em casa", 0, 9999, value=med.estoque if med else 30, key=p + "est")
     caixa = c4.number_input("Vêm na caixa", 1, 9999, value=med.caixa if med else 30, key=p + "cx")
@@ -44,26 +63,111 @@ def _formulario_medicamento(repo, med: Medicamento | None) -> None:
             return
         dados = {"nome": nome.strip(), "dose": dose.strip(), "unidade": unidade or "comprimido",
                  "qtd_por_dose": int(qtd), "horarios": sorted(set(horarios)), "instrucao": (instr or "").strip(),
-                 "estoque": int(estoque), "caixa": int(caixa)}
-        if med:
+                 "estoque": int(estoque), "caixa": int(caixa), "ate": ate}
+        if editando:
             repo.atualizar_medicamento(med.id, dados)
             st.session_state["_aviso"] = f"{dados['nome']} atualizado"
         else:
             repo.criar_medicamento({**dados, "desde": hoje()})
             st.session_state["_aviso"] = f"{dados['nome']} adicionado à rotina"
+        if ao_salvar and ao_salvar():  # ainda há remédios da receita: a janela continua aberta
+            st.toast(st.session_state.pop("_aviso"), icon=":material/check_circle:")
+            st.rerun(scope="fragment")
         st.rerun()
+
+
+def _rotulo(r: leitor_receita.RemedioLido) -> str:
+    partes = [f"{r.nome} {r.dose}".strip()]
+    partes.append(", ".join(r.horarios) if r.horarios else "sem horário fixo")
+    return " · ".join(partes)
+
+
+def _leitura_da_receita() -> tuple[Medicamento | None, str | None, object]:
+    """Foto → leitura → escolha do remédio. Devolve o remédio para preencher o formulário."""
+    if not leitor_receita.disponivel():
+        st.info("A leitura automática de receitas ainda não foi configurada neste app. "
+                "Use a opção **Digitar**.")
+        return None, None, None
+
+    leituras = st.session_state.setdefault("_rx_leituras", {})   # código da foto -> Leitura
+    salvos = st.session_state.setdefault("_rx_salvos", set())     # (código, nº do remédio)
+    atual = st.session_state.get("_rx_atual")
+
+    if atual in leituras and not st.session_state.get("_rx_nova"):
+        if st.button("Ler outra receita", icon=":material/photo_camera:", width="stretch", key="rx_outra"):
+            st.session_state["_rx_nova"] = True
+            st.rerun(scope="fragment")
+    else:
+        foto = st.camera_input("Fotografe a receita", key="cam_receita") or \
+            st.file_uploader("Ou envie uma foto ou PDF da receita", type=["jpg", "jpeg", "png", "webp", "pdf"],
+                             key="up_receita")
+        if not foto:
+            st.caption("Dica: receita inteira na foto, de perto, com boa luz e sem reflexo.")
+            return None, None, None
+        dados = foto.getvalue()
+        codigo = hashlib.sha1(dados).hexdigest()[:12]
+        if codigo not in leituras:
+            if foto.type != "application/pdf":
+                st.image(dados, width="stretch")
+            if not st.button("Ler receita", type="primary", width="stretch", icon=":material/document_scanner:",
+                             key="rx_ler"):
+                return None, None, None
+            with st.spinner("Lendo a receita... pode levar uns 30 segundos."):
+                try:
+                    leituras[codigo] = leitor_receita.ler_receita(dados, foto.type)
+                except leitor_receita.ErroLeitura as erro:
+                    st.error(str(erro))
+                    return None, None, None
+        st.session_state["_rx_atual"] = codigo
+        st.session_state.pop("_rx_nova", None)
+        st.rerun(scope="fragment")  # some a foto, aparece a lista de remédios
+
+    leitura = leituras[atual]
+    n = len(leitura.remedios)
+    feitos = sum((atual, i) in salvos for i in range(n))
+    st.success(f"Encontrei {n} remédio{'s' if n > 1 else ''} na receita"
+               + (f" ({feitos} já cadastrado{'s' if feitos > 1 else ''})." if feitos else "."))
+    if leitura.observacao:
+        st.warning(leitura.observacao)
+
+    pendentes = [i for i in range(n) if (atual, i) not in salvos]
+    i = st.radio("Qual você quer cadastrar agora?", range(n), index=pendentes[0] if pendentes else 0,
+                 format_func=lambda k: ("✓ " if (atual, k) in salvos else "") + _rotulo(leitura.remedios[k]),
+                 key=f"rx_escolha_{atual}_{feitos}")
+    r = leitura.remedios[i]
+    if (atual, i) in salvos:
+        st.info(f"{r.nome} já foi cadastrado. Escolha outro da lista.")
+        return None, None, None
+    if r.incerto:
+        st.warning("Parte deste remédio não ficou legível. Confira cada campo com a receita na mão.")
+    else:
+        st.caption("Confira cada campo com a receita antes de salvar.")
+    if r.duracao:
+        st.caption(f"Duração na receita: {r.duracao}")
+    if not r.horarios:
+        st.caption("A receita não diz horários fixos: escolha os horários abaixo.")
+
+    def marcar_salvo() -> bool:
+        salvos.add((atual, i))
+        return any((atual, k) not in salvos for k in range(n))
+
+    base = Medicamento(id="", nome=r.nome, dose=r.dose, unidade=r.unidade, qtd_por_dose=r.qtd_por_dose,
+                       horarios=r.horarios or ["08:00"], instrucao=r.instrucao, estoque=30, caixa=30)
+    return base, f"f_rx{atual}_{i}_", marcar_salvo
 
 
 @st.dialog("Adicionar remédio")
 def novo_medicamento(repo) -> None:
-    modo = st.segmented_control("Como você quer adicionar?", ["Escanear receita", "Digitar"],
-                                default="Digitar", key="modo_cadastro", width="stretch")
-    if modo == "Escanear receita":
-        foto = st.camera_input("Fotografe a receita", key="cam_receita") or \
-            st.file_uploader("Ou envie uma foto da receita", type=["jpg", "jpeg", "png", "webp"], key="up_receita")
-        if foto:
-            st.image(foto, caption="Receita", width="stretch")
-            st.info("Confira a receita na foto e preencha os campos abaixo. A leitura automática ainda não está disponível.")
+    modo = st.segmented_control("Como você quer adicionar?", ["Foto da receita", "Digitar"],
+                                default="Foto da receita" if leitor_receita.disponivel() else "Digitar",
+                                key="modo_cadastro", width="stretch") or "Digitar"
+    if modo == "Foto da receita":
+        base, prefixo, ao_salvar = _leitura_da_receita()
+        if base is None:
+            return
+        st.divider()
+        _formulario_medicamento(repo, base, prefixo, ao_salvar)
+        return
     _formulario_medicamento(repo, None)
 
 

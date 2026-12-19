@@ -1,4 +1,6 @@
 streamlit>=1.50,<2
+anthropic>=2.23,<3
+Pillow>=10
 supabase>=2.10,<3
 fpdf2>=2.8,<3
 altair>=5,<6

@@ -49,6 +49,7 @@ h1,h2,h3{color:var(--ink)}
 
 /* topo da tela Hoje */
 .st-key-topo{position:relative}
+.st-key-lembranca{display:none!important}
 .st-key-aa{position:absolute;top:1rem;right:1rem;width:auto!important;z-index:2}
 .st-key-aa button{background:rgba(255,255,255,.14)!important;border:2px solid #fff!important;color:#fff!important;min-width:3.2rem}
 

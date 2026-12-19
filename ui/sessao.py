@@ -1,17 +1,46 @@
-"""Quem está logado nesta aba do navegador e o "continuar conectado" (cookie)."""
+"""Quem está logado nesta aba do navegador e o "continuar conectado".
+
+A chave do "continuar conectado" fica guardada no próprio navegador
+(localStorage). Um pequeno componente lê essa chave quando o app abre e a
+entrega ao Python, que confere no banco se ela ainda vale.
+"""
 from __future__ import annotations
 
-import json
+import uuid
 
 import streamlit as st
+import streamlit.components.v2 as componentes
 
 from data import obter_repositorio
 from services import autenticacao
 
 _CHAVE = "_usuario"
 _TOKEN = "_token"
+_ACAO = "_lembranca_acao"
 _MANTER = {"_dosecerta_memoria"}  # no modo demonstração, as contas ficam na memória da aba
-COOKIE = "dosecerta_sessao"
+
+_JS = """
+const K = 'dosecerta_sessao';
+export default function (component) {
+  const { data, setTriggerValue } = component;
+  if (!data) return;
+  const feitos = (window.__dosecerta = window.__dosecerta || {});
+  if (data.id && !feitos[data.id]) {
+    feitos[data.id] = true;
+    try {
+      if (data.gravar) localStorage.setItem(K, data.gravar);
+      if (data.apagar) localStorage.removeItem(K);
+    } catch (e) {}
+  }
+  if (data.ler && !feitos['ler-' + data.ler]) {
+    feitos['ler-' + data.ler] = true;
+    let valor = '';
+    try { valor = localStorage.getItem(K) || ''; } catch (e) {}
+    setTriggerValue('token', valor);
+  }
+}
+"""
+_lembranca = componentes.component("dosecerta_lembranca", js=_JS)
 
 
 def usuario_atual() -> dict | None:
@@ -20,6 +49,10 @@ def usuario_atual() -> dict | None:
 
 def token_atual() -> str | None:
     return st.session_state.get(_TOKEN)
+
+
+def _pedir(**acao) -> None:
+    st.session_state[_ACAO] = {"id": uuid.uuid4().hex, **acao}
 
 
 def iniciar_sessao(usuario: dict, lembrar: bool = False) -> None:
@@ -32,15 +65,34 @@ def iniciar_sessao(usuario: dict, lembrar: bool = False) -> None:
     except Exception:  # arquivo database/08_sessoes.sql ainda não rodado: entra sem lembrar
         return
     st.session_state[_TOKEN] = token
-    st.session_state["_cookie_gravar"] = token
+    _pedir(gravar=token)
 
 
-def restaurar_sessao() -> dict | None:
-    """Ao abrir o app: se o aparelho tem uma lembrança de login válida, já entra."""
-    if st.session_state.get("_saiu") or st.session_state.get("_restauro_tentado"):
+def _montar(ler: str | None = None):
+    """Coloca o componente (invisível) na página com a ação pendente."""
+    with st.container(key="lembranca"):
+        return _lembranca(key="dc_lembranca", data={**st.session_state.get(_ACAO, {}), "ler": ler},
+                          on_token_change=lambda: None)
+
+
+def sincronizar() -> dict | None:
+    """Roda uma vez por execução, antes de tudo. Devolve a conta logada (ou None).
+
+    Ao abrir o app, pergunta ao navegador se ele guardou um login válido; também
+    grava ou apaga essa lembrança quando a pessoa entra ou sai.
+    """
+    usuario = usuario_atual()
+    ler = not usuario and not st.session_state.get("_saiu") and not st.session_state.get("_restauro_tentado")
+    if not ler and not st.session_state.get(_ACAO):
+        return usuario
+    leitura = st.session_state.setdefault("_leitura_id", uuid.uuid4().hex)
+    resultado = _montar(ler=leitura if ler else None)
+    if not ler:
+        return usuario
+    token = getattr(resultado, "token", None)
+    if token is None:            # o navegador ainda não respondeu
         return None
     st.session_state["_restauro_tentado"] = True
-    token = st.context.cookies.get(COOKIE)
     if not token:
         return None
     try:
@@ -50,9 +102,9 @@ def restaurar_sessao() -> dict | None:
     if usuario:
         st.session_state[_CHAVE] = usuario
         st.session_state[_TOKEN] = token
-    else:
-        st.session_state["_cookie_apagar"] = True
-    return usuario
+        st.rerun()
+    _pedir(apagar=True)          # chave vencida ou desconectada: limpa o navegador
+    st.rerun()
 
 
 def sair() -> None:
@@ -66,16 +118,4 @@ def sair() -> None:
             del st.session_state[chave]
     st.query_params.clear()
     st.session_state["_saiu"] = True
-    st.session_state["_cookie_apagar"] = True
-
-
-def aplicar_cookie() -> None:
-    """Grava ou apaga o cookie no navegador (precisa rodar depois do login/saída)."""
-    if token := st.session_state.pop("_cookie_gravar", None):
-        valor = f"{COOKIE}={token}; Max-Age={autenticacao.SESSAO_DIAS * 86400}"
-    elif st.session_state.pop("_cookie_apagar", None):
-        valor = f"{COOKIE}=; Max-Age=0"
-    else:
-        return
-    st.html(f"<script>document.cookie = {json.dumps(valor + '; Path=/; SameSite=Lax')} + "
-            f"(location.protocol === 'https:' ? '; Secure' : '');</script>", unsafe_allow_javascript=True)
+    _pedir(apagar=True)

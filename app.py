@@ -8,7 +8,7 @@ from core.modelos import Medicamento, Perfil  # noqa: E402
 from data import obter_repositorio  # noqa: E402
 from services.estoque import precisam_reposicao  # noqa: E402
 from ui.estilo import aplicar_estilo  # noqa: E402
-from ui.sessao import aplicar_cookie, restaurar_sessao, usuario_atual  # noqa: E402
+from ui.sessao import sincronizar  # noqa: E402
 from ui.vigia import vigia  # noqa: E402
 from views import estoque, hoje, login, rede, relatorios  # noqa: E402
 
@@ -26,8 +26,7 @@ def ir_para(aba: str) -> None:
 
 
 def main() -> None:
-    usuario = usuario_atual() or restaurar_sessao()
-    aplicar_cookie()
+    usuario = sincronizar()
     if not usuario:
         login.render()
         st.stop()

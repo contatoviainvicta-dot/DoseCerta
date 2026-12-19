@@ -46,7 +46,7 @@ dosecerta/
 │   ├── estilo.py               # CSS (fonte grande, alto contraste)
 │   ├── componentes.py          # selos, barras, avisos em HTML
 │   ├── dialogos.py             # janelas: cadastrar remédio, cuidador
-│   ├── sessao.py               # quem está logado; sair; cookie do "continuar conectado"
+│   ├── sessao.py               # quem está logado; sair; "continuar conectado" (guardado no navegador)
 │   └── vigia.py                # lembretes a cada minuto
 └── views/                      # as telas
     ├── login.py                # entrar / criar conta

@@ -27,6 +27,7 @@ class MemoriaRepo:
         self.db.setdefault("medicamentos", [])
         self.db.setdefault("doses", [])
         self.db.setdefault("sinais", [])
+        self.db.setdefault("consultas", [])
 
     # ---------- contas ----------
     def buscar_usuario(self, email: str) -> dict | None:
@@ -206,6 +207,24 @@ class MemoriaRepo:
 
     def excluir_sinal(self, sinal_id: str) -> None:
         self.db["sinais"] = [s for s in self.db["sinais"] if s["id"] != sinal_id]
+
+    # ---------- consultas e exames ----------
+    def listar_consultas(self, desde: date) -> list[dict]:
+        ini = desde.isoformat()
+        itens = [dict(c) for c in self.db["consultas"] if c["data"] >= ini]
+        return sorted(itens, key=lambda c: (c["data"], c.get("hora") or "99:99"))
+
+    def salvar_consulta(self, consulta_id: str | None, dados: dict) -> None:
+        dados = _serial(dados)
+        if consulta_id:
+            for c in self.db["consultas"]:
+                if c["id"] == consulta_id:
+                    c.update(dados)
+        else:
+            self.db["consultas"].append({"id": str(uuid.uuid4()), **dados})
+
+    def excluir_consulta(self, consulta_id: str) -> None:
+        self.db["consultas"] = [c for c in self.db["consultas"] if c["id"] != consulta_id]
 
     # ---------- manutenção ----------
     def apagar_tudo(self) -> None:

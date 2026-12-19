@@ -23,7 +23,8 @@ dosecerta/
 │   ├── 07_senha.sql            # trocar senha e "Esqueci minha senha" (código de 6 números)
 │   ├── 08_sessoes.sql          # "continuar conectado" por 30 dias em cada aparelho
 │   ├── 09_comandos.sql         # comandos do robô: /hoje, /compras e /ajuda
-│   └── 10_compartilhar.sql     # conta compartilhada: o cuidador entra com o próprio e-mail
+│   ├── 10_compartilhar.sql     # conta compartilhada: o cuidador entra com o próprio e-mail
+│   └── 11_consultas.sql        # consultas e exames com aviso no Telegram (véspera e no dia)
 ├── core/                       # base do sistema
 │   ├── config.py               # constantes, paletas, metas, regras de alerta
 │   ├── tempo.py                # datas e horas no fuso do paciente
@@ -57,6 +58,7 @@ dosecerta/
     ├── login.py                # entrar / criar conta
     ├── telegram.py             # cartão "Lembretes no Telegram" (tela Rede)
     ├── compartilhar.py         # cartão "Conta compartilhada" (tela Rede)
+    ├── consultas.py            # consultas e exames (Relatórios) e aviso na tela Hoje
     ├── hoje.py
     ├── estoque.py
     ├── relatorios.py
@@ -68,7 +70,7 @@ Regra das camadas: `views` → `services` → `core`; só `data` conversa com o 
 ## 1. Supabase (banco)
 
 1. Crie um projeto em supabase.com.
-2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql`, `04_contas.sql`, `05_telegram.sql`, `06_prazo.sql`, `07_senha.sql`, `08_sessoes.sql`, `09_comandos.sql` e `10_compartilhar.sql` (se rodar o 05 de novo, rode o 09 logo depois).
+2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql`, `04_contas.sql`, `05_telegram.sql`, `06_prazo.sql`, `07_senha.sql`, `08_sessoes.sql`, `09_comandos.sql`, `10_compartilhar.sql` e `11_consultas.sql` (se rodar o 05 de novo, rode o 09 e o 11 logo depois; se rodar o 09, rode o 11 depois).
 3. **Project Settings › API**: copie a **Project URL** e a chave **service_role** (ou a *secret key* `sb_secret_...`).
    Essa chave dá acesso total: ela fica só nos Secrets do Streamlit, nunca no GitHub.
 

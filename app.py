@@ -9,7 +9,7 @@ from data import obter_repositorio  # noqa: E402
 from services.estoque import precisam_reposicao  # noqa: E402
 from ui.estilo import aplicar_estilo  # noqa: E402
 from ui.sessao import escolher_conta, sincronizar, trocar_conta  # noqa: E402
-from views.compartilhar import aceitar_codigo  # noqa: E402
+from views.compartilhar import aceitar_codigo, cartao_convite  # noqa: E402
 from ui.vigia import vigia  # noqa: E402
 from views import estoque, hoje, login, rede, relatorios  # noqa: E402
 
@@ -42,10 +42,15 @@ def main() -> None:
     if not usuario:
         login.render()
         st.stop()
-    if convite := st.session_state.pop("_convite", None):
-        st.query_params.pop("convite", None)
-        if not aceitar_codigo(convite):
-            st.toast(st.session_state.pop("_erro_convite", ""), icon=":material/error:", duration="long")
+    convite_pendente = None
+    if convite := st.session_state.get("_convite"):
+        if st.session_state.get("_entrou_agora"):        # acabou de entrar pelo link: aceita direto
+            st.session_state.pop("_convite", None)
+            st.query_params.pop("convite", None)
+            if not aceitar_codigo(convite):
+                st.session_state["_aviso_erro"] = st.session_state.pop("_erro_convite", "")
+        else:                                            # já estava conectado neste aparelho: pergunta
+            convite_pendente = convite
 
     contas, ativa = escolher_conta(usuario)
     repo = obter_repositorio(ativa["id"])
@@ -67,6 +72,10 @@ def main() -> None:
 
     if aviso := st.session_state.pop("_aviso", None):
         st.toast(aviso, icon=":material/check_circle:")
+    if erro := st.session_state.pop("_aviso_erro", None):
+        st.error(erro, icon=":material/error:")
+    if convite_pendente:
+        cartao_convite(convite_pendente)
     if len(contas) > 1:
         _seletor_conta(contas, ativa)
 

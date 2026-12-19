@@ -22,7 +22,8 @@ dosecerta/
 │   ├── 06_prazo.sql            # remédio com prazo ("tomar até"), ex.: antibiótico por 7 dias
 │   ├── 07_senha.sql            # trocar senha e "Esqueci minha senha" (código de 6 números)
 │   ├── 08_sessoes.sql          # "continuar conectado" por 30 dias em cada aparelho
-│   └── 09_comandos.sql         # comandos do robô: /hoje, /compras e /ajuda
+│   ├── 09_comandos.sql         # comandos do robô: /hoje, /compras e /ajuda
+│   └── 10_compartilhar.sql     # conta compartilhada: o cuidador entra com o próprio e-mail
 ├── core/                       # base do sistema
 │   ├── config.py               # constantes, paletas, metas, regras de alerta
 │   ├── tempo.py                # datas e horas no fuso do paciente
@@ -44,6 +45,7 @@ dosecerta/
 │   ├── sinais.py               # resumo de pressão e glicemia
 │   ├── compras.py              # lista de compras (quantas caixas para 15/30/60 dias)
 │   ├── tratamentos.py          # tratamentos concluídos e "Repetir"
+│   ├── compartilhar.py         # códigos de convite da conta compartilhada
 │   └── exemplo.py              # dados de exemplo
 ├── ui/                         # peças visuais
 │   ├── estilo.py               # CSS (fonte grande, alto contraste)
@@ -54,6 +56,7 @@ dosecerta/
 └── views/                      # as telas
     ├── login.py                # entrar / criar conta
     ├── telegram.py             # cartão "Lembretes no Telegram" (tela Rede)
+    ├── compartilhar.py         # cartão "Conta compartilhada" (tela Rede)
     ├── hoje.py
     ├── estoque.py
     ├── relatorios.py
@@ -65,7 +68,7 @@ Regra das camadas: `views` → `services` → `core`; só `data` conversa com o 
 ## 1. Supabase (banco)
 
 1. Crie um projeto em supabase.com.
-2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql`, `04_contas.sql`, `05_telegram.sql`, `06_prazo.sql`, `07_senha.sql`, `08_sessoes.sql` e `09_comandos.sql` (se rodar o 05 de novo, rode o 09 logo depois).
+2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql`, `04_contas.sql`, `05_telegram.sql`, `06_prazo.sql`, `07_senha.sql`, `08_sessoes.sql`, `09_comandos.sql` e `10_compartilhar.sql` (se rodar o 05 de novo, rode o 09 logo depois).
 3. **Project Settings › API**: copie a **Project URL** e a chave **service_role** (ou a *secret key* `sb_secret_...`).
    Essa chave dá acesso total: ela fica só nos Secrets do Streamlit, nunca no GitHub.
 

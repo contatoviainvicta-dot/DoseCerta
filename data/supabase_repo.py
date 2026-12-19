@@ -82,6 +82,24 @@ class SupabaseRepo:
             q = q.neq("token_hash", exceto)
         q.execute()
 
+    # ---------- conta compartilhada ----------
+    def criar_convite(self, codigo_hash: str, paciente_id: str, expira: datetime) -> None:
+        self._t("convites").insert({"codigo_hash": codigo_hash, "paciente_id": paciente_id,
+                                    "expira_em": expira.isoformat()}).execute()
+
+    def aceitar_convite(self, codigo_hash: str, cuidador_id: str) -> str | None:
+        r = self.c.rpc("aceitar_convite", {"p_codigo_hash": codigo_hash, "p_cuidador": cuidador_id}).execute()
+        return str(r.data) if r.data else None
+
+    def listar_pacientes(self, cuidador_id: str) -> list[dict]:
+        return self.c.rpc("listar_pacientes", {"p_cuidador": cuidador_id}).execute().data or []
+
+    def listar_cuidadores(self, paciente_id: str) -> list[dict]:
+        return self.c.rpc("listar_cuidadores", {"p_paciente": paciente_id}).execute().data or []
+
+    def remover_acesso(self, paciente_id: str, cuidador_id: str) -> None:
+        (self._t("acessos").delete().eq("paciente_id", paciente_id).eq("cuidador_id", cuidador_id).execute())
+
     def adotar_dados_antigos(self, usuario_id: str) -> None:
         self.c.rpc("adotar_dados_antigos", {"p_usuario": usuario_id}).execute()
 

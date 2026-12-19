@@ -16,6 +16,9 @@ class MemoriaRepo:
     def __init__(self, armazem: dict, usuario_id: str | None = None):
         self.contas = armazem.setdefault("usuarios", {})       # e-mail -> conta
         self.sessoes = armazem.setdefault("sessoes", {})       # resumo da chave -> lembrança
+        self.convites = armazem.setdefault("convites", {})
+        self.acessos = armazem.setdefault("acessos", [])       # (paciente, cuidador)
+        self.armazem_dados = armazem.setdefault("dados", {})
         self.db = armazem.setdefault("dados", {}).setdefault(usuario_id or "-", {})
         self._preparar()
 
@@ -77,6 +80,33 @@ class MemoriaRepo:
     def apagar_sessoes(self, usuario_id: str, exceto: str | None = None) -> None:
         for k in [k for k, s in self.sessoes.items() if s["usuario_id"] == usuario_id and k != exceto]:
             del self.sessoes[k]
+
+    # ---------- conta compartilhada ----------
+    def criar_convite(self, codigo_hash: str, paciente_id: str, expira: datetime) -> None:
+        self.convites[codigo_hash] = {"paciente_id": paciente_id, "expira_em": expira, "usado": False}
+
+    def aceitar_convite(self, codigo_hash: str, cuidador_id: str) -> str | None:
+        c = self.convites.get(codigo_hash)
+        if not c or c["usado"] or c["expira_em"] < agora() or c["paciente_id"] == cuidador_id:
+            return None
+        c["usado"] = True
+        if (c["paciente_id"], cuidador_id) not in self.acessos:
+            self.acessos.append((c["paciente_id"], cuidador_id))
+        return c["paciente_id"]
+
+    def _resumo_conta(self, usuario_id: str) -> dict:
+        conta = self._conta(usuario_id) or {}
+        perfil = self.armazem_dados.get(usuario_id, {}).get("perfil", {})
+        return {"id": usuario_id, "email": conta.get("email", ""), "nome": perfil.get("nome", "")}
+
+    def listar_pacientes(self, cuidador_id: str) -> list[dict]:
+        return [self._resumo_conta(p) for p, c in self.acessos if c == cuidador_id]
+
+    def listar_cuidadores(self, paciente_id: str) -> list[dict]:
+        return [self._resumo_conta(c) for p, c in self.acessos if p == paciente_id]
+
+    def remover_acesso(self, paciente_id: str, cuidador_id: str) -> None:
+        self.acessos[:] = [a for a in self.acessos if a != (paciente_id, cuidador_id)]
 
     def adotar_dados_antigos(self, usuario_id: str) -> None:
         pass

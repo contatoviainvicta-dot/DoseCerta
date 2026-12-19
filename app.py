@@ -8,7 +8,8 @@ from core.modelos import Medicamento, Perfil  # noqa: E402
 from data import obter_repositorio  # noqa: E402
 from services.estoque import precisam_reposicao  # noqa: E402
 from ui.estilo import aplicar_estilo  # noqa: E402
-from ui.sessao import sincronizar  # noqa: E402
+from ui.sessao import escolher_conta, sincronizar, trocar_conta  # noqa: E402
+from views.compartilhar import aceitar_codigo  # noqa: E402
 from ui.vigia import vigia  # noqa: E402
 from views import estoque, hoje, login, rede, relatorios  # noqa: E402
 
@@ -25,13 +26,29 @@ def ir_para(aba: str) -> None:
     st.query_params["aba"] = aba
 
 
+def _seletor_conta(contas: list[dict], ativa: dict) -> None:
+    """Quem acompanha outra pessoa escolhe de quem são os remédios na tela."""
+    ids = [c["id"] for c in contas]
+    nomes = {c["id"]: c["nome"] for c in contas}
+    with st.container(key="seletor_conta"):
+        st.selectbox("Remédios de", ids, index=ids.index(ativa["id"]), format_func=nomes.get, key="sel_conta",
+                     on_change=lambda: trocar_conta(st.session_state["sel_conta"]))
+
+
 def main() -> None:
+    if convite := st.query_params.get("convite"):      # link de convite do WhatsApp (fica até entrar)
+        st.session_state["_convite"] = convite
     usuario = sincronizar()
     if not usuario:
         login.render()
         st.stop()
+    if convite := st.session_state.pop("_convite", None):
+        st.query_params.pop("convite", None)
+        if not aceitar_codigo(convite):
+            st.toast(st.session_state.pop("_erro_convite", ""), icon=":material/error:", duration="long")
 
-    repo = obter_repositorio(usuario["id"])
+    contas, ativa = escolher_conta(usuario)
+    repo = obter_repositorio(ativa["id"])
     try:
         perfil = Perfil.de_dict(repo.obter_perfil())
     except Exception as erro:  # banco fora do ar ou tabelas não criadas
@@ -50,6 +67,8 @@ def main() -> None:
 
     if aviso := st.session_state.pop("_aviso", None):
         st.toast(aviso, icon=":material/check_circle:")
+    if len(contas) > 1:
+        _seletor_conta(contas, ativa)
 
     ABAS[aba][2](repo, perfil)
 

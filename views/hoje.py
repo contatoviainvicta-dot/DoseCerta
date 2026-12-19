@@ -12,6 +12,7 @@ from services.exemplo import carregar_exemplo
 from ui.componentes import aviso, barra, chip, e, html, svg
 from ui.dialogos import novo_medicamento
 from ui.sessao import sair
+from views import compartilhar
 
 _ICONE_TURNO = {"Manhã": "manha", "Tarde": "tarde", "Noite": "noite"}
 
@@ -48,6 +49,9 @@ def _boas_vindas(repo) -> None:
         if st.button("Ver com dados de exemplo", width="stretch", key="ini_exemplo"):
             carregar_exemplo(repo, nome.strip())
             st.rerun()
+    with st.expander("Vou acompanhar outra pessoa (tenho um código)"):
+        st.caption("Peça à pessoa um código de convite: ela gera no app dela, em Rede › Conta compartilhada.")
+        compartilhar.form_codigo("inicio")
     st.button("Sair da conta", type="tertiary", width="stretch", icon=":material/logout:", key="ini_sair",
               on_click=sair)
 

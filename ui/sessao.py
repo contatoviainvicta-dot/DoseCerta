@@ -11,8 +11,10 @@ import uuid
 import streamlit as st
 import streamlit.components.v2 as componentes
 
+from core.modelos import Perfil
 from data import obter_repositorio
 from services import autenticacao
+from services.compartilhar import nome_exibicao
 
 _CHAVE = "_usuario"
 _TOKEN = "_token"
@@ -119,3 +121,37 @@ def sair() -> None:
     st.query_params.clear()
     st.session_state["_saiu"] = True
     _pedir(apagar=True)
+
+
+# ---------- conta compartilhada ----------
+def conta_ativa() -> dict:
+    """Conta que está na tela: {"id", "nome", "propria"} (propria=False quando é um paciente acompanhado)."""
+    usuario = usuario_atual() or {}
+    return st.session_state.get("_conta_info") or {"id": usuario.get("id"), "nome": "Minha conta", "propria": True}
+
+
+def escolher_conta(usuario: dict) -> tuple[list[dict], dict]:
+    """Lista a própria conta e os pacientes acompanhados e decide qual mostrar."""
+    try:
+        pacientes = obter_repositorio().listar_pacientes(usuario["id"])
+    except Exception:  # arquivo database/10_compartilhar.sql ainda não rodado
+        pacientes = []
+    contas = [{"id": usuario["id"], "nome": "Minha conta", "propria": True}] + [
+        {"id": str(p["id"]), "nome": nome_exibicao(p), "propria": False} for p in pacientes]
+    ids = [c["id"] for c in contas]
+    atual = st.session_state.get("_conta_ativa")
+    if atual not in ids:
+        atual = usuario["id"]
+        if pacientes and not st.session_state.get("_conta_decidida"):
+            # quem só cuida (sem remédios próprios) já abre na conta do paciente
+            if not Perfil.de_dict(obter_repositorio(usuario["id"]).obter_perfil()).iniciado_em:
+                atual = contas[1]["id"]
+    st.session_state["_conta_decidida"] = True
+    st.session_state["_conta_ativa"] = atual
+    ativa = next(c for c in contas if c["id"] == atual)
+    st.session_state["_conta_info"] = ativa
+    return contas, ativa
+
+
+def trocar_conta(conta_id: str) -> None:
+    st.session_state["_conta_ativa"] = conta_id

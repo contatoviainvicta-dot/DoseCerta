@@ -118,6 +118,10 @@ def render() -> None:
         st.error("Não consegui acessar o banco de dados. Confira os Secrets do app.")
         st.stop()
 
+    if st.session_state.get("_convite"):
+        st.info("Você recebeu um convite para acompanhar os remédios de alguém. "
+                "Entre ou crie a sua conta para aceitar.", icon=":material/group_add:")
+
     if st.session_state.get("_recuperar"):
         with st.container(key="card_login"):
             try:

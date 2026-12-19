@@ -11,8 +11,8 @@ from services.exemplo import carregar_exemplo
 from ui.componentes import chip, e, html, svg, titulo_tela
 from ui.dialogos import editar_cuidador
 from services.autenticacao import SENHA_MINIMA, ErroConta, desconectar_outros, trocar_senha
-from ui.sessao import sair, token_atual, usuario_atual
-from views import telegram
+from ui.sessao import conta_ativa, sair, token_atual, usuario_atual
+from views import compartilhar, telegram
 
 
 def _salvar(repo, campo: str, chave: str) -> None:
@@ -24,6 +24,11 @@ def _salvar(repo, campo: str, chave: str) -> None:
 def render(repo, perfil: Perfil) -> None:
     titulo_tela("Rede de Apoio", "Quem cuida junto com você",
                 f'<span class="dc-prem">{svg("estrela", 18)}Premium</span>')
+    ativa = conta_ativa()
+    propria = ativa.get("propria", True)
+    if not propria:
+        st.info(f"Você está acompanhando **{ativa['nome']}**. As mudanças desta tela valem para a conta dela. "
+                "Para voltar aos seus remédios, escolha **Minha conta** no topo.", icon=":material/group:")
 
     with st.container(key="card_cuidador"):
         html('<p class="dc dc-mu"><b>Cuidador conectado</b></p>')
@@ -51,7 +56,8 @@ def render(repo, perfil: Perfil) -> None:
             if st.button("Cadastrar cuidador", type="primary", width="stretch", key="cuid_novo"):
                 editar_cuidador(repo, perfil)
 
-    telegram.render(repo, perfil)
+    if propria:
+        telegram.render(repo, perfil)
 
     with st.container(key="card_alertas"):
         st.subheader("Alertas e lembretes")
@@ -71,6 +77,12 @@ def render(repo, perfil: Perfil) -> None:
         st.segmented_control("Cores", list(NOMES_PALETA), format_func=NOMES_PALETA.get, default=perfil.paleta,
                              key="sg_paleta", width="stretch", on_change=_salvar, args=(repo, "paleta", "sg_paleta"))
         st.text_input("Seu nome", value=perfil.nome, key="tx_nome", on_change=_salvar, args=(repo, "nome", "tx_nome"))
+
+    compartilhar.render(ativa)
+
+    if not propria:
+        _sua_conta(repo)
+        return
 
     with st.container(key="card_dados"):
         st.subheader("Seus dados")
@@ -94,6 +106,10 @@ def render(repo, perfil: Perfil) -> None:
                     st.session_state["aba"] = "hoje"
                     st.rerun()
 
+    _sua_conta(repo)
+
+
+def _sua_conta(repo) -> None:
     with st.container(key="card_conta"):
         st.subheader("Sua conta")
         usuario = usuario_atual() or {}

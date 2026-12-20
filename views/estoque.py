@@ -6,14 +6,16 @@ from datetime import timedelta
 import streamlit as st
 
 from core.modelos import Medicamento, Perfil, plural
-from core.tempo import hoje
+from core.tempo import hoje, para_datetime
 from services.alertas import link_compra, link_whatsapp, msg_estoque
 from services.compras import PERIODOS_COMPRA, ItemCompra, montar_lista, texto_telegram
+from services import seguranca
+from services.bulas import AVISO_FONTE, FONTE
 from services.estoque import ordenar_por_urgencia
 from services.telegram_envio import enviar_mensagem
 from services.tratamentos import DIAS_HISTORICO, concluidos, periodo
 from ui.componentes import aviso, barra, e, html, selo, titulo_tela
-from ui.dialogos import editar_cuidador, editar_medicamento, novo_medicamento, repetir_tratamento
+from ui.dialogos import editar_alergias, editar_cuidador, editar_medicamento, novo_medicamento, repetir_tratamento
 
 _COR = {"ok": "var(--ok)", "atencao": "var(--amber)", "critico": "var(--bad)"}
 
@@ -85,6 +87,83 @@ def _lista_compras(repo, perfil: Perfil, meds: list[Medicamento]) -> None:
                       on_click=_comprei, args=(repo, itens))
 
 
+def _conferir(repo, chave: str, campo: str) -> None:
+    try:
+        repo.conferir_sinal(chave, (st.session_state.get(campo) or "").strip())
+        st.session_state["_aviso"] = "Marcado como conferido"
+    except Exception:  # arquivo database/20 ainda não rodado
+        st.session_state["_erro_seg"] = ("Para marcar como conferido, falta rodar no Supabase o arquivo "
+                                         "database/20_seguranca_medicamentos.sql.")
+
+
+def _desfazer(repo, chave: str) -> None:
+    repo.desfazer_conferencia(chave)
+    st.session_state["_aviso"] = "Voltou para a lista de pontos a conferir"
+
+
+def _trechos(s: seguranca.Sinal) -> None:
+    if not s.trechos:
+        return
+    with st.expander("O que diz a bula oficial (em inglês)"):
+        for t in s.trechos:
+            st.markdown(f"**{t.fonte}**" + (f" · [abrir bula]({t.link})" if t.link else ""))
+            st.markdown(f"> {t.texto}")
+
+
+def _seguranca(repo, perfil: Perfil, meds: list[Medicamento]) -> None:
+    with st.container(key="card_seguranca"):
+        st.subheader("Segurança dos medicamentos")
+        st.markdown("**Alergias:** " + (", ".join(perfil.alergias) if perfil.alergias else "nenhuma cadastrada"))
+        if st.button("Editar alergias" if perfil.alergias else "Cadastrar alergias", icon=":material/edit:",
+                     type="tertiary", key="seg_alergias"):
+            editar_alergias(repo, perfil)
+        with st.spinner("Conferindo os remédios..."):
+            res = seguranca.carregar(repo, meds, perfil.alergias)
+        if erro := st.session_state.pop("_erro_seg", None):
+            st.error(erro)
+        n = len(res.pendentes)
+        if n:
+            html(f'<div class="dc">{selo("1 ponto para conferir com o profissional" if n == 1 else f"{n} pontos para conferir com o profissional", "atencao")}</div>')
+        else:
+            html(f'<div class="dc">{selo("Nenhum ponto para conferir agora", "ok")}</div>')
+        for i, s in enumerate(res.pendentes):
+            with st.container(key=f"seg_item_{i}"):
+                st.markdown(f"{s.icone} **{s.titulo}**")
+                st.markdown(s.texto)
+                _trechos(s)
+                with st.popover("Já conferi com o profissional", icon=":material/task_alt:", width="stretch"):
+                    campo = f"seg_obs_{i}"
+                    st.text_input("Observação (opcional)", key=campo, max_chars=300,
+                                  placeholder="Ex.: Dra. Ana disse para manter, consulta de 10/01")
+                    st.button("Marcar como conferido", type="primary", width="stretch", key=f"seg_ok_{i}",
+                              on_click=_conferir, args=(repo, s.chave, campo))
+        if res.conferidos:
+            with st.expander(f"Já conferidos ({len(res.conferidos)})"):
+                for i, s in enumerate(res.conferidos):
+                    quando = para_datetime(s.conferido["conferido_em"])
+                    obs = s.conferido.get("observacao") or ""
+                    st.markdown(f"{s.icone} **{s.titulo}:** {', '.join(s.meds)}  \n"
+                                f"Conferido em {quando:%d/%m/%Y}" + (f": {obs}" if obs else ""))
+                    st.button("Desfazer", type="tertiary", key=f"seg_desf_{i}", icon=":material/undo:",
+                              on_click=_desfazer, args=(repo, s.chave))
+
+        notas = []
+        if res.sem_principio:
+            notas.append("Sem princípio ativo informado (não conferidos): "
+                         + ", ".join(m.nome_completo for m in res.sem_principio)
+                         + ". Toque em **Editar** no remédio para preencher.")
+        if res.sem_bula:
+            notas.append("Sem bula na base da FDA (ex.: remédios não vendidos nos EUA), interações não conferidas: "
+                         + ", ".join(res.sem_bula) + ".")
+        if res.falhas:
+            notas.append("Não consegui consultar a base de bulas agora para: " + ", ".join(res.falhas)
+                         + ". Abra esta tela de novo mais tarde.")
+        for nota in notas:
+            st.caption(nota)
+        st.caption(f"Interações e grupos: {FONTE}, em inglês. A lista não é completa: não aparecer nenhum ponto "
+                   "não garante que não exista interação. " + AVISO_FONTE + " " + seguranca.AVISO)
+
+
 def _concluidos(repo, ativos: list[Medicamento]) -> None:
     try:
         terminados = [Medicamento.de_dict(m) for m in repo.tratamentos_concluidos(hoje() - timedelta(days=DIAS_HISTORICO))]
@@ -120,6 +199,7 @@ def render(repo, perfil: Perfil) -> None:
     else:
         aviso("Todos os remédios com estoque para mais de 10 dias", "ok", "check")
 
+    _seguranca(repo, perfil, meds)
     _lista_compras(repo, perfil, meds)
 
     for m, info in itens:

@@ -10,7 +10,7 @@ import streamlit as st
 from core.config import FUSO, DIAS_RELATORIO, META_FREQUENCIA, META_GLICEMIA, META_PRESSAO
 from core.modelos import Consulta, Medicamento, Perfil, SinalVital
 from core.tempo import agora, hoje, para_datetime, quando
-from services import historico, indicadores, injecoes, sintomas
+from services import historico, indicadores, injecoes, seguranca, sintomas
 from services.adesao import autores_das_doses, calcular
 from services.compartilhar import nome_exibicao
 from services.agenda import carregar_recusas, mapa_tomadas
@@ -136,7 +136,7 @@ def render(repo, perfil: Perfil) -> None:
     with st.container(key="card_pdf"):
         st.subheader("Relatório para o médico")
         st.caption(f"PDF dos últimos {n} dias, em 7 partes: identificação, resumo e indicadores de adesão, "
-                   "medicamentos (com o histórico de alterações), sinais vitais, diário de sintomas (ao lado das "
+                   "medicamentos (com o histórico de alterações e os pontos para conferência), sinais vitais, diário de sintomas (ao lado das "
                    "doses), ocorrências (recusas e quem registrou cada dose) e espaço para a consulta. "
                    "Traz só os dados registrados, sem interpretação médica.")
         anotacoes = st.text_area("Observações do paciente ou do cuidador (opcional)", key="anotacoes_pdf",
@@ -151,7 +151,8 @@ def render(repo, perfil: Perfil) -> None:
                                           nomes_autores=nomes, proxima=_proxima_consulta(repo),
                                           alteracoes=historico.listar(repo, desde=_inicio_dt(periodo.inicio)),
                                           sintomas=lista_sintomas or [],
-                                          aplicacoes=[a for a in (aplicacoes or []) if a.aplicado_em >= _inicio_dt(inicio)]),
+                                          aplicacoes=[a for a in (aplicacoes or []) if a.aplicado_em >= _inicio_dt(inicio)],
+                                          conferencia=_conferencia(repo, perfil)),
                            mime="application/pdf", file_name=f"DoseCerta_relatorio_{dia.isoformat()}.pdf", key="pdf")
 
 
@@ -171,6 +172,15 @@ def _pessoas(repo) -> tuple[dict[str, str], list[str]]:
     except Exception:  # arquivo database/10_compartilhar.sql ainda não rodado
         pass
     return nomes, responsaveis
+
+
+def _conferencia(repo, perfil: Perfil):
+    """Pontos do verificador de segurança (remédios em uso) para o PDF. Sem o arquivo 20, fica de fora."""
+    try:
+        ativos = [Medicamento.de_dict(m) for m in repo.listar_medicamentos()]
+        return seguranca.carregar(repo, ativos, perfil.alergias) if ativos else None
+    except Exception:
+        return None
 
 
 def _proxima_consulta(repo) -> Consulta | None:

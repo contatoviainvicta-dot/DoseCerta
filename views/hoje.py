@@ -8,7 +8,7 @@ import streamlit as st
 from core.config import FUSO
 from core.modelos import Dose, Medicamento, Perfil, SinalVital
 from core.tempo import agora, data_extenso, hoje, saudacao
-from services import alertas_inteligentes, injecoes
+from services import alertas_inteligentes, injecoes, seguranca
 from services.adesao import calcular
 from services.agenda import TURNOS, atrasadas, carregar_recusas, doses_do_dia, mapa_tomadas, resumo, turno_de
 from services.alertas import link_whatsapp, msg_atraso
@@ -176,13 +176,17 @@ def _alertas(repo, perfil: Perfil, meds: list[Medicamento], doses: list[Dose], d
         aplicacoes = []
         if any(m.injetavel and m.rotacao_dias for m in meds):
             aplicacoes = injecoes.listar(repo, agora() - timedelta(days=100)) or []
-        lista = alertas_inteligentes.calcular(doses, semana.registros, meds, sinais, dia, agora(), aplicacoes)
+        try:  # só com o que já está guardado: a tela Hoje não espera a internet
+            conferir = seguranca.carregar(repo, meds, perfil.alergias, buscar=False).pendentes
+        except Exception:
+            conferir = []
+        lista = alertas_inteligentes.calcular(doses, semana.registros, meds, sinais, dia, agora(), aplicacoes, conferir)
     except Exception:  # um alerta nunca pode derrubar a tela Hoje
         lista = alertas_inteligentes.calcular(doses, [], meds, [], dia, agora())
     if not lista:
         return
     icones = {"pendentes": "relogio", "recorrente": "alerta", "estoque": "pilula", "termino": "calendario",
-              "pressao": "coracao", "rodizio": "alerta"}
+              "pressao": "coracao", "rodizio": "alerta", "seguranca": "alerta"}
     with st.container(key="card_alertas"):
         html(f'<div class="dc"><div class="dc-row"><h3 style="margin:0">Alertas</h3>{chip(str(len(lista)), "bad")}</div>' +
              "".join(f'<div class="dc-alerta {a.nivel}">{svg(icones.get(a.tipo, "alerta"), 24, 2.2)}'

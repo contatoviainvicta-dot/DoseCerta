@@ -289,6 +289,27 @@ class SupabaseRepo:
     def excluir_consulta(self, consulta_id: str) -> None:
         self._t("consultas").delete().eq("id", consulta_id).eq("usuario_id", self.uid).execute()
 
+    # ---------- segurança medicamentosa ----------
+    def farmaco_cache(self, chaves: list[str]) -> dict[str, dict]:
+        if not chaves:
+            return {}
+        r = self._t("farmaco_cache").select("chave,dados,buscado_em").in_("chave", chaves).execute()
+        return {x["chave"]: x for x in r.data}
+
+    def guardar_farmaco(self, chave: str, dados: dict) -> None:
+        self._t("farmaco_cache").upsert({"chave": chave, "dados": dados, "buscado_em": agora().isoformat()}).execute()
+
+    def listar_conferencias(self) -> list[dict]:
+        return self._t("seguranca_conferencias").select("*").eq("usuario_id", self.uid).execute().data
+
+    def conferir_sinal(self, chave: str, observacao: str = "") -> None:
+        self._t("seguranca_conferencias").upsert(
+            {"usuario_id": self.uid, "chave": chave, "observacao": observacao[:300], "conferido_em": agora().isoformat(),
+             "registrado_por": self.autor or self.uid, "registrado_via": "app"}, on_conflict="usuario_id,chave").execute()
+
+    def desfazer_conferencia(self, chave: str) -> None:
+        self._t("seguranca_conferencias").delete().eq("usuario_id", self.uid).eq("chave", chave).execute()
+
     # ---------- manutenção ----------
     def apagar_tudo(self) -> None:
         """Apaga os dados desta conta (a conta continua existindo)."""
@@ -309,6 +330,11 @@ class SupabaseRepo:
         try:
             self._t("aplicacoes").delete().eq("usuario_id", self.uid).execute()
         except Exception:  # arquivo 19 ainda não rodado
+            pass
+        try:
+            self._t("seguranca_conferencias").delete().eq("usuario_id", self.uid).execute()
+            self._t("perfis").upsert({"usuario_id": self.uid, "alergias": []}).execute()
+        except Exception:  # arquivo 20 ainda não rodado
             pass
         self._t("perfis").upsert({"usuario_id": self.uid, **PERFIL_PADRAO}).execute()
 

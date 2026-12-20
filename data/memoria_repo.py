@@ -19,6 +19,7 @@ class MemoriaRepo:
         self.convites = armazem.setdefault("convites", {})
         self.acessos = armazem.setdefault("acessos", [])       # (paciente, cuidador)
         self.armazem_dados = armazem.setdefault("dados", {})
+        self.farmacos = armazem.setdefault("farmaco_cache", {})  # igual para todas as contas
         self.db = armazem.setdefault("dados", {}).setdefault(usuario_id or "-", {})
         self.uid = usuario_id
         self.autor = usuario_id
@@ -35,6 +36,7 @@ class MemoriaRepo:
         self.db.setdefault("alteracoes", [])
         self.db.setdefault("sintomas", [])
         self.db.setdefault("aplicacoes", [])
+        self.db.setdefault("conferencias", {})
 
     # ---------- contas ----------
     def buscar_usuario(self, email: str) -> dict | None:
@@ -302,6 +304,24 @@ class MemoriaRepo:
 
     def excluir_consulta(self, consulta_id: str) -> None:
         self.db["consultas"] = [c for c in self.db["consultas"] if c["id"] != consulta_id]
+
+    # ---------- segurança medicamentosa ----------
+    def farmaco_cache(self, chaves: list[str]) -> dict[str, dict]:
+        return {c: dict(self.farmacos[c]) for c in chaves if c in self.farmacos}
+
+    def guardar_farmaco(self, chave: str, dados: dict) -> None:
+        self.farmacos[chave] = {"chave": chave, "dados": dados, "buscado_em": agora().isoformat()}
+
+    def listar_conferencias(self) -> list[dict]:
+        return [dict(c) for c in self.db["conferencias"].values()]
+
+    def conferir_sinal(self, chave: str, observacao: str = "") -> None:
+        self.db["conferencias"][chave] = {"chave": chave, "observacao": observacao[:300],
+                                          "conferido_em": agora().isoformat(), "registrado_por": self.autor,
+                                          "registrado_via": "app"}
+
+    def desfazer_conferencia(self, chave: str) -> None:
+        self.db["conferencias"].pop(chave, None)
 
     # ---------- manutenção ----------
     def apagar_tudo(self) -> None:

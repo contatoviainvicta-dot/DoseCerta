@@ -11,7 +11,8 @@ from core.config import (DURACOES_SINTOMA, FUSO, HORARIOS_PADRAO, INSTRUCOES, LA
 from core.modelos import (DIAS_SEMANA, FREQUENCIAS, TIPOS_CONSULTA, Consulta, Dose, Medicamento, Perfil,
                           fracao_dias, frequencia_bate, texto_frequencia)
 from core.tempo import agora, hoje
-from services import historico, injecoes, leitor_receita, sintomas, tratamentos
+from core.farmacos import ALERGIAS_COMUNS, conhecida
+from services import historico, injecoes, leitor_receita, seguranca, sintomas, tratamentos
 
 
 def _hora(txt: str) -> time:
@@ -25,6 +26,16 @@ def _formulario_medicamento(repo, med: Medicamento | None, prefixo: str | None =
     editando = bool(med and med.id)
     p = prefixo or f"f_{med.id if editando else 'novo'}_"
     nome = st.text_input("Nome do remédio", value=med.nome if med else "", placeholder="Ex.: Losartana", key=p + "nome")
+    principio = st.text_input("Princípio ativo (substância)", value=med.principio_ativo if med else "", max_chars=120,
+                              placeholder="Ex.: losartana potássica", key=p + "principio",
+                              help="Vem escrito na caixa, logo abaixo do nome comercial. Se tiver mais de uma "
+                                   "substância, separe com +. Serve para o app conferir duplicidades, alergias "
+                                   "e interações citadas em bula.")
+    if not principio.strip() and nome.strip():
+        if sub := conhecida(nome):
+            st.caption(f"O nome já é a substância ({sub.capitalize()}): não precisa preencher.")
+        else:
+            st.caption("Sem o princípio ativo, o app não consegue conferir este remédio com os outros.")
     c1, c2 = st.columns(2)
     dose = c1.text_input("Dosagem", value=med.dose if med else "", placeholder="50mg", key=p + "dose")
     qtd = c2.number_input("Quantos por vez", 1, 10, value=med.qtd_por_dose if med else 1, key=p + "qtd")
@@ -69,6 +80,7 @@ def _formulario_medicamento(repo, med: Medicamento | None, prefixo: str | None =
         st.caption(f"Começa em {inicio:%d/%m}. Último dia: **{ate:%d/%m/%Y}**. "
                    "Depois disso o remédio sai da rotina sozinho.")
     _previa(freq, inicio, ate)
+    _conferir_seguranca(repo, med, nome, dose, principio)
     c3, c4 = st.columns(2)
     estoque = c3.number_input("Tenho em casa", 0, 9999, value=med.estoque if med else 30, key=p + "est")
     caixa = c4.number_input("Vêm na caixa", 1, 9999, value=med.caixa if med else 30, key=p + "cx")
@@ -86,15 +98,17 @@ def _formulario_medicamento(repo, med: Medicamento | None, prefixo: str | None =
             return
         dados = {"nome": nome.strip(), "dose": dose.strip(), "unidade": unidade or "comprimido",
                  "qtd_por_dose": int(qtd), "horarios": sorted(set(horarios)), "instrucao": (instr or "").strip(),
-                 "estoque": int(estoque), "caixa": int(caixa), "ate": ate, "desde": inicio, **freq, **inj}
+                 "estoque": int(estoque), "caixa": int(caixa), "ate": ate, "desde": inicio,
+                 "principio_ativo": principio.strip(), **freq, **inj}
         if freq["frequencia"] == "semanal" and not freq["dias_semana"]:
             st.error("Escolha em quais dias da semana.")
             return
         try:
             _salvar_med(repo, med.id if editando else None, dados)
-        except Exception:  # arquivos database/18_calendario.sql ou 19_injecoes.sql ainda não rodados
+        except Exception:  # arquivos database/18, 19 ou 20 ainda não rodados
             st.error("Para salvar este remédio, falta rodar no Supabase os arquivos database/18_calendario.sql "
-                     "(frequências) e database/19_injecoes.sql (injeções).")
+                     "(frequências), database/19_injecoes.sql (injeções) e database/20_seguranca_medicamentos.sql "
+                     "(princípio ativo).")
             return
         if editando:
             st.session_state["_aviso"] = f"{dados['nome']} atualizado"
@@ -113,6 +127,28 @@ def _formulario_medicamento(repo, med: Medicamento | None, prefixo: str | None =
 
 
 CAMPOS_FREQ = ("frequencia", "intervalo", "dias_semana", "dia_mes", "ciclo_uso", "ciclo_pausa")
+
+
+def _conferir_seguranca(repo, med: Medicamento | None, nome: str, dose: str, principio: str) -> None:
+    """Antes de salvar: confere o remédio digitado com os outros da lista e com as alergias."""
+    if not nome.strip():
+        return
+    atual = Medicamento(id=med.id if med and med.id else "_novo", nome=nome.strip(), dose=dose.strip(),
+                        principio_ativo=principio.strip())
+    try:
+        outros = [Medicamento.de_dict(m) for m in repo.listar_medicamentos() if str(m["id"]) != atual.id]
+        alergias = list(repo.obter_perfil().get("alergias") or [])
+        with st.spinner("Conferindo com os outros remédios..."):
+            res = seguranca.carregar(repo, outros + [atual], alergias)
+    except Exception:
+        return
+    meus = [s for s in res.sinais if atual.id in s.chave and not s.conferido]
+    if not meus:
+        return
+    linhas = "\n".join(f"- **{s.titulo}:** {s.texto}" for s in meus)
+    st.warning(f"Pontos para conferir com o médico ou farmacêutico:\n\n{linhas}\n\n"
+               "Você pode salvar mesmo assim. Os detalhes ficam em **Estoque › Segurança dos medicamentos**.",
+               icon=":material/health_and_safety:")
 
 
 def _escolha_atual(med: Medicamento | None) -> str:
@@ -186,7 +222,8 @@ def _salvar_med(repo, med_id: str | None, dados: dict) -> None:
         gravar(dados)
     except Exception:
         fora = (CAMPOS_FREQ if dados.get("frequencia") == "diaria" else ()) + \
-               (CAMPOS_INJ if not dados.get("injetavel") else ())
+               (CAMPOS_INJ if not dados.get("injetavel") else ()) + \
+               (("principio_ativo",) if not dados.get("principio_ativo") else ())
         if not fora:
             raise
         gravar({k: v for k, v in dados.items() if k not in fora})
@@ -290,7 +327,8 @@ def _leitura_da_receita() -> tuple[Medicamento | None, str | None, object]:
         return any((atual, k) not in salvos for k in range(n))
 
     base = Medicamento(id="", nome=r.nome, dose=r.dose, unidade=r.unidade, qtd_por_dose=r.qtd_por_dose,
-                       horarios=r.horarios or ["08:00"], instrucao=r.instrucao, estoque=30, caixa=30)
+                       horarios=r.horarios or ["08:00"], instrucao=r.instrucao, estoque=30, caixa=30,
+                       principio_ativo=r.principio_ativo)
     return base, f"f_rx{atual}_{i}_", marcar_salvo
 
 
@@ -515,6 +553,24 @@ def registrar_aplicacao(repo, med: Medicamento, horario: str | None = None, toma
         st.session_state["_aviso"] = f"Aplicação registrada: {injecoes.nome_local(local.strip(), lado)}"
         for k in APL_CHAVES:
             st.session_state.pop(k, None)
+        st.rerun()
+
+
+@st.dialog("Alergias")
+def editar_alergias(repo, perfil: Perfil) -> None:
+    st.caption("Alergias a remédios ou substâncias que um profissional já confirmou ou que você já teve. "
+               "O app confere a lista de remédios com elas e mostra o que vale conferir.")
+    opcoes = list(dict.fromkeys(ALERGIAS_COMUNS + perfil.alergias))
+    escolha = st.multiselect("Alergias", opcoes, default=perfil.alergias, accept_new_options=True, max_selections=20,
+                             placeholder="Escolha ou escreva", key="alg_lista")
+    if st.button("Salvar", type="primary", width="stretch", icon=":material/save:", key="alg_salvar"):
+        lista = list(dict.fromkeys(a.strip()[:60] for a in escolha if a.strip()))
+        try:
+            repo.salvar_perfil(alergias=lista)
+        except Exception:  # arquivo database/20 ainda não rodado
+            st.error("Para guardar alergias, falta rodar no Supabase o arquivo database/20_seguranca_medicamentos.sql.")
+            return
+        st.session_state["_aviso"] = "Alergias salvas" if lista else "Lista de alergias apagada"
         st.rerun()
 
 

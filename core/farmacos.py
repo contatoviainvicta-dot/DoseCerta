@@ -25,7 +25,7 @@ PT_EN = {
     "losartana": "losartan", "valsartana": "valsartan", "olmesartana": "olmesartan",
     "telmisartana": "telmisartan", "candesartana": "candesartan", "irbesartana": "irbesartan",
     "anlodipino": "amlodipine", "nifedipino": "nifedipine", "levanlodipino": "levamlodipine",
-    "hidroclorotiazida": "hydrochlorothiazide", "clortalidona": "chlorthalidone",
+    "hidroclorotiazida": "hydrochlorothiazide", "hctz": "hydrochlorothiazide", "clortalidona": "chlorthalidone",
     "indapamida": "indapamide", "furosemida": "furosemide", "espironolactona": "spironolactone",
     "amilorida": "amiloride", "metildopa": "methyldopa", "clonidina": "clonidine",
     "hidralazina": "hydralazine", "digoxina": "digoxin", "amiodarona": "amiodarone",
@@ -130,7 +130,8 @@ _SAIS = {
     "propionato", "furoato", "xinafoato", "fosfato", "sulfato", "nitrato", "oxalato", "de", "do", "da",
 }
 
-_SEPARA = re.compile(r"\s*(?:\+|/|,|;|\be\b|\bcom\b)\s*")
+# separa por + / , ; e pelas palavras "e"/"com" entre dois nomes ("vitamina e" continua uma substância só)
+_SEPARA = re.compile(r"\s*(?:\+|/|,|;)\s*|(?<=\w{3})\s+(?:e|com)\s+(?=\w{3})")
 
 
 def normalizar(txt: str) -> str:
@@ -176,16 +177,16 @@ def conhecida(nome: str) -> str | None:
 # Grupos para conferir alergias: palavras que a pessoa costuma escrever -> substâncias do grupo
 # e trechos da classe farmacológica da FDA (campo "pharm_class_epc") que indicam o mesmo grupo.
 GRUPOS_ALERGIA = [
-    {"nome": "penicilinas", "palavras": ["penicilina", "penicilinas", "betalactamico", "betalactamicos"],
+    {"nome": "das penicilinas", "palavras": ["penicilina", "penicilinas", "betalactamico", "betalactamicos"],
      "substancias": ["penicilina", "benzilpenicilina", "amoxicilina", "ampicilina", "oxacilina", "piperacilina"],
      "classes": ["penicillin"]},
-    {"nome": "cefalosporinas", "palavras": ["cefalosporina", "cefalosporinas"],
+    {"nome": "das cefalosporinas", "palavras": ["cefalosporina", "cefalosporinas"],
      "substancias": ["cefalexina", "cefadroxila", "cefuroxima", "ceftriaxona", "cefazolina"],
      "classes": ["cephalosporin"]},
-    {"nome": "sulfas (antibióticos)", "palavras": ["sulfa", "sulfas", "sulfonamida", "sulfonamidas"],
+    {"nome": "das sulfas (antibióticos)", "palavras": ["sulfa", "sulfas", "sulfonamida", "sulfonamidas"],
      "substancias": ["sulfametoxazol", "sulfadiazina", "sulfassalazina"],
      "classes": ["sulfonamide antibacterial"]},
-    {"nome": "anti-inflamatórios (AINEs)", "palavras": ["aine", "aines", "anti inflamatorio", "anti inflamatorios",
+    {"nome": "dos anti-inflamatórios (AINEs)", "palavras": ["aine", "aines", "anti inflamatorio", "anti inflamatorios",
                                                          "antiinflamatorio", "antiinflamatorios"],
      "substancias": ["ibuprofeno", "diclofenaco", "naproxeno", "cetoprofeno", "nimesulida", "meloxicam",
                      "piroxicam", "celecoxibe", "etoricoxibe", "indometacina", "acido acetilsalicilico"],
@@ -193,12 +194,12 @@ GRUPOS_ALERGIA = [
     {"nome": "AAS", "palavras": ["aas", "aspirina", "acido acetilsalicilico"],
      "substancias": ["acido acetilsalicilico"], "classes": []},
     {"nome": "dipirona", "palavras": ["dipirona", "metamizol"], "substancias": ["dipirona", "metamizol"], "classes": []},
-    {"nome": "quinolonas", "palavras": ["quinolona", "quinolonas", "fluoroquinolona", "fluoroquinolonas"],
+    {"nome": "das quinolonas", "palavras": ["quinolona", "quinolonas", "fluoroquinolona", "fluoroquinolonas"],
      "substancias": ["ciprofloxacino", "levofloxacino", "moxifloxacino", "norfloxacino"],
      "classes": ["quinolone"]},
-    {"nome": "macrolídeos", "palavras": ["macrolideo", "macrolideos"],
+    {"nome": "dos macrolídeos", "palavras": ["macrolideo", "macrolideos"],
      "substancias": ["azitromicina", "claritromicina", "eritromicina"], "classes": ["macrolide"]},
-    {"nome": "opioides", "palavras": ["opioide", "opioides", "opiaceo", "opiaceos"],
+    {"nome": "dos opioides", "palavras": ["opioide", "opioides", "opiaceo", "opiaceos"],
      "substancias": ["codeina", "tramadol", "morfina", "oxicodona", "metadona", "fentanila"],
      "classes": ["opioid agonist"]},
 ]

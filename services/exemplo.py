@@ -32,6 +32,13 @@ def carregar_exemplo(repo, nome: str = "") -> None:
             "frequencia": "semanal", "dias_semana": [inicio.weekday()]}))
     except Exception:
         pass
+    try:  # injeção precisa do arquivo database/19_injecoes.sql
+        meds.append(repo.criar_medicamento({
+            "nome": "Insulina NPH", "dose": "100 UI/mL", "unidade": "aplicação", "qtd_por_dose": 1,
+            "horarios": ["22:00"], "instrucao": "Conforme orientação médica", "estoque": 20, "caixa": 30,
+            "desde": inicio, "injetavel": True, "locais_aplicacao": ["Abdômen", "Coxa", "Braço"], "rotacao_dias": 5}))
+    except Exception:
+        pass
 
     falhas = {(2, "Metformina", "13:00"), (7, "Metformina", "19:30"), (7, "Sinvastatina", "21:00"),
               (10, "Vitamina D", "14:00"), (15, "Metformina", "13:00"), (19, "Sinvastatina", "21:00"),
@@ -75,6 +82,17 @@ def carregar_exemplo(repo, nome: str = "") -> None:
         repo.registrar_alteracao(next(m["id"] for m in meds if m["nome"] == "Metformina"), "Metformina 850mg",
                                  "alteracao", "Horários: 08:00, 19:30 → 08:00, 13:00, 19:30",
                                  "Orientação do endocrinologista")
+    except Exception:
+        pass
+    try:  # locais das aplicações de insulina (rodízio de 5 dias; no dia 2 repetiu o local de 4 dias antes)
+        insulina = next(m for m in meds if m.get("injetavel"))
+        sitios = [("Abdômen", "esquerdo"), ("Coxa", "direito"), ("Braço", "esquerdo"),
+                  ("Abdômen", "direito"), ("Coxa", "esquerdo"), ("Braço", "direito")]
+        for i in range(14, 0, -1):
+            local, lado = sitios[i % 6] if i != 2 else sitios[6 % 6]
+            repo.registrar_aplicacao({"medicamento_id": insulina["id"], "data": dia_hoje - timedelta(days=i),
+                                      "horario": "22:00", "aplicado_em": em(i, "22:05"), "local": local, "lado": lado,
+                                      "observacao": ""})
     except Exception:
         pass
     try:  # consultas, exames e vacinas (arquivos 11 e 18)

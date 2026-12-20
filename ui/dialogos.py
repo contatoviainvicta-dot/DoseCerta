@@ -6,12 +6,12 @@ from datetime import datetime, time, timedelta
 
 import streamlit as st
 
-from core.config import (DURACOES_SINTOMA, FUSO, HORARIOS_PADRAO, INSTRUCOES, MOTIVOS_RECUSA, SINTOMAS_COMUNS,
-                         UNIDADES)
+from core.config import (DURACOES_SINTOMA, FUSO, HORARIOS_PADRAO, INSTRUCOES, LADOS, LOCAIS_APLICACAO,
+                         MOTIVOS_RECUSA, SINTOMAS_COMUNS, UNIDADES)
 from core.modelos import (DIAS_SEMANA, FREQUENCIAS, TIPOS_CONSULTA, Consulta, Dose, Medicamento, Perfil,
-                          frequencia_bate, texto_frequencia)
+                          fracao_dias, frequencia_bate, texto_frequencia)
 from core.tempo import agora, hoje
-from services import historico, leitor_receita, sintomas, tratamentos
+from services import historico, injecoes, leitor_receita, sintomas, tratamentos
 
 
 def _hora(txt: str) -> time:
@@ -30,6 +30,7 @@ def _formulario_medicamento(repo, med: Medicamento | None, prefixo: str | None =
     qtd = c2.number_input("Quantos por vez", 1, 10, value=med.qtd_por_dose if med else 1, key=p + "qtd")
     unidade = st.segmented_control("Tipo", UNIDADES, default=med.unidade if med else "comprimido",
                                    key=p + "un", width="stretch")
+    inj = _campos_injecao(med, p, unidade)
     atuais = med.horarios if med else []
     vezes = st.number_input("Quantas vezes no dia?", 1, 6, value=max(1, len(atuais)), key=p + "vezes")
     horarios = []
@@ -47,6 +48,14 @@ def _formulario_medicamento(repo, med: Medicamento | None, prefixo: str | None =
                            key=p + "inicio",
                            help="A frequência conta a partir deste dia (ex.: dias alternados, ciclos).")
     freq = _campos_frequencia(med, p, inicio)
+    if inj["rotacao_dias"] and inj["locais_aplicacao"]:
+        combinacoes = len(inj["locais_aplicacao"]) * 2
+        por_dia = int(vezes) * fracao_dias(freq["frequencia"], freq["intervalo"], freq["dias_semana"],
+                                           freq["ciclo_uso"], freq["ciclo_pausa"])
+        if por_dia and inj["rotacao_dias"] * por_dia > combinacoes:
+            st.warning(f"Com {combinacoes} combinações de local e lado e cerca de {por_dia:.1f} aplicações por dia, "
+                       f"não dá para esperar {inj['rotacao_dias']} dias antes de repetir um local. "
+                       "Confira os locais e o intervalo com o profissional de saúde.", icon=":material/info:")
     continuo = med is None or med.ate is None
     duracao = st.segmented_control("Por quanto tempo?", ["Uso contínuo", "Por alguns dias"],
                                    default="Uso contínuo" if continuo else "Por alguns dias",
@@ -77,14 +86,15 @@ def _formulario_medicamento(repo, med: Medicamento | None, prefixo: str | None =
             return
         dados = {"nome": nome.strip(), "dose": dose.strip(), "unidade": unidade or "comprimido",
                  "qtd_por_dose": int(qtd), "horarios": sorted(set(horarios)), "instrucao": (instr or "").strip(),
-                 "estoque": int(estoque), "caixa": int(caixa), "ate": ate, "desde": inicio, **freq}
+                 "estoque": int(estoque), "caixa": int(caixa), "ate": ate, "desde": inicio, **freq, **inj}
         if freq["frequencia"] == "semanal" and not freq["dias_semana"]:
             st.error("Escolha em quais dias da semana.")
             return
         try:
             _salvar_med(repo, med.id if editando else None, dados)
-        except Exception:  # arquivo database/18_calendario.sql ainda não rodado
-            st.error("Para usar outras frequências, falta rodar o arquivo database/18_calendario.sql no Supabase.")
+        except Exception:  # arquivos database/18_calendario.sql ou 19_injecoes.sql ainda não rodados
+            st.error("Para salvar este remédio, falta rodar no Supabase os arquivos database/18_calendario.sql "
+                     "(frequências) e database/19_injecoes.sql (injeções).")
             return
         if editando:
             st.session_state["_aviso"] = f"{dados['nome']} atualizado"
@@ -162,21 +172,46 @@ def _previa(freq: dict, inicio, ate) -> None:
             icon=":material/event_repeat:")
 
 
+CAMPOS_INJ = ("injetavel", "locais_aplicacao", "rotacao_dias")
+
+
 def _salvar_med(repo, med_id: str | None, dados: dict) -> None:
-    """Salva o remédio. Sem o arquivo 18 no Supabase, só dá para salvar "todos os dias"."""
+    """Salva o remédio. Sem os arquivos 18/19 no Supabase, salva sem os campos novos que estiverem no padrão."""
+    def gravar(d):
+        if med_id:
+            repo.atualizar_medicamento(med_id, d)
+        else:
+            st.session_state["_med_novo"] = repo.criar_medicamento(d)
     try:
-        if med_id:
-            repo.atualizar_medicamento(med_id, dados)
-        else:
-            st.session_state["_med_novo"] = repo.criar_medicamento(dados)
+        gravar(dados)
     except Exception:
-        if dados["frequencia"] != "diaria":
+        fora = (CAMPOS_FREQ if dados.get("frequencia") == "diaria" else ()) + \
+               (CAMPOS_INJ if not dados.get("injetavel") else ())
+        if not fora:
             raise
-        sem = {k: v for k, v in dados.items() if k not in CAMPOS_FREQ}
-        if med_id:
-            repo.atualizar_medicamento(med_id, sem)
-        else:
-            st.session_state["_med_novo"] = repo.criar_medicamento(sem)
+        gravar({k: v for k, v in dados.items() if k not in fora})
+
+
+def _campos_injecao(med: Medicamento | None, p: str, unidade: str | None) -> dict:
+    """Injetável: locais usados e, se o protocolo pedir, o intervalo do rodízio."""
+    f = {"injetavel": False, "locais_aplicacao": [], "rotacao_dias": None}
+    if not st.toggle("É injeção (caneta, seringa ou ampola)", value=med.injetavel if med else unidade == "aplicação",
+                     key=p + "inj", help="Ao marcar a dose, o app pergunta o local e o lado da aplicação."):
+        return f
+    atuais = med.locais_aplicacao if med else []
+    opcoes = list(dict.fromkeys(LOCAIS_APLICACAO + atuais))
+    locais = st.multiselect("Locais de aplicação indicados", opcoes, default=atuais or LOCAIS_APLICACAO[:3],
+                            accept_new_options=True, key=p + "locais", placeholder="Escolha ou escreva",
+                            help="Use os locais da orientação do medicamento e do profissional de saúde.")
+    rod = st.toggle("O protocolo pede rodízio de locais", value=bool(med and med.rotacao_dias), key=p + "rod")
+    dias = None
+    if rod:
+        dias = int(st.number_input("Intervalo mínimo para repetir o mesmo local e lado (dias)", 1, 90,
+                                   value=med.rotacao_dias if med and med.rotacao_dias else 7, key=p + "rod_dias"))
+        st.caption("O app avisa se uma aplicação repetir o mesmo local e lado antes desse intervalo. "
+                   "Siga sempre a orientação do medicamento e do profissional de saúde.")
+    return {"injetavel": True, "locais_aplicacao": [x.strip()[:40] for x in locais if x.strip()][:12],
+            "rotacao_dias": dias}
 
 
 def _rotulo(r: leitor_receita.RemedioLido) -> str:
@@ -423,6 +458,63 @@ def registrar_sintoma(repo) -> None:
         for k in list(st.session_state):
             if k.startswith(SINTOMA_CHAVES):
                 st.session_state.pop(k, None)
+        st.rerun()
+
+
+APL_CHAVES = ("apl_local", "apl_outro", "apl_lado", "apl_data", "apl_hora", "apl_obs")
+SEM_LADO = "Sem lado"
+
+
+@st.dialog("Registrar aplicação")
+def registrar_aplicacao(repo, med: Medicamento, horario: str | None = None, tomada: bool = False) -> None:
+    """Aplicação de um injetável: local e lado. Com horário, também marca a dose do dia (se ainda não marcada)."""
+    st.markdown(f"**{med.nome_completo}**" + (f" · dose das {horario}" if horario else ""))
+    agora_ = agora()
+    historico_apl = injecoes.listar(repo, agora_ - timedelta(days=120), med.id)
+    if historico_apl is None:
+        st.error("Para guardar o local da aplicação, falta rodar o arquivo database/19_injecoes.sql no Supabase.")
+        if horario and not tomada and st.button("Marcar só a dose como tomada", type="primary", width="stretch",
+                                                key="apl_so_dose"):
+            repo.marcar_dose(med.id, hoje(), horario)
+            st.rerun()
+        return
+    ultimas = injecoes.do_remedio(historico_apl, med.id)[:3]
+    if ultimas:
+        st.caption("Últimas aplicações: " + "; ".join(f"{a.aplicado_em:%d/%m} {a.onde}" for a in ultimas))
+    if med.rotacao_dias and (s := injecoes.usado_ha_mais_tempo(med, historico_apl)):
+        ha = "nunca usado" if s.ultima is None else f"última vez em {s.ultima:%d/%m}"
+        st.caption(f"Entre os locais cadastrados, o usado há mais tempo é **{s.onde}** ({ha}).")
+
+    escolha = st.pills("Local", injecoes.locais_do(med) + ["Outro"], key="apl_local")
+    local = st.text_input("Qual local?", key="apl_outro", max_chars=40) if escolha == "Outro" else (escolha or "")
+    lado_txt = st.segmented_control("Lado", list(LADOS.values()) + [SEM_LADO], key="apl_lado", width="stretch")
+    lado = next((k for k, v in LADOS.items() if v == lado_txt), "")
+    c1, c2 = st.columns(2)
+    dia = c1.date_input("Dia", value=agora_.date(), max_value=agora_.date(), format="DD/MM/YYYY", key="apl_data",
+                        disabled=bool(horario))
+    hora = c2.time_input("Horário", value=agora_.time().replace(second=0, microsecond=0), step=300, key="apl_hora")
+    quando = datetime.combine(dia, hora, FUSO)
+    if local.strip() and lado_txt and (ant := injecoes.conflito(med, historico_apl, local, lado, quando)):
+        st.warning(injecoes.texto_conflito(med, ant, quando) + " Confira a orientação recebida.", icon=":material/sync_problem:")
+    obs = st.text_input("Observação (opcional)", key="apl_obs", max_chars=300,
+                        placeholder="Ex.: pequeno hematoma no local anterior")
+    st.caption(injecoes.AVISO)
+    if st.button("Registrar aplicação", type="primary", width="stretch", icon=":material/vaccines:", key="apl_salvar"):
+        if not local.strip():
+            st.error("Escolha o local da aplicação.")
+            return
+        if not lado_txt:
+            st.error("Escolha o lado (ou \"Sem lado\").")
+            return
+        if quando > agora_ + timedelta(minutes=5):
+            st.error("O horário não pode ser no futuro.")
+            return
+        if horario and not tomada:
+            repo.marcar_dose(med.id, hoje(), horario, quando)
+        repo.registrar_aplicacao(injecoes.dados(med.id, quando, local, lado, obs, horario))
+        st.session_state["_aviso"] = f"Aplicação registrada: {injecoes.nome_local(local.strip(), lado)}"
+        for k in APL_CHAVES:
+            st.session_state.pop(k, None)
         st.rerun()
 
 

@@ -8,7 +8,7 @@ import streamlit as st
 from core.config import FUSO
 from core.modelos import DIAS_SEMANA, Consulta, Medicamento, Perfil, SinalVital
 from core.tempo import agora, hoje
-from services import calendario, sintomas
+from services import calendario, injecoes, sintomas
 from services.agenda import carregar_recusas, mapa_tomadas
 from ui.componentes import chip, e, html, titulo_tela
 from ui.dialogos import nova_consulta
@@ -83,14 +83,20 @@ def render(repo, perfil: Perfil) -> None:
     info = dias.get(escolhido)
     if info is None:          # dia escolhido fora da grade (mudou de mês): mostra o 1º dia do mês
         info = dias[mes]
+    apl = []
+    if any(m.injetavel for m in meds):
+        apl = [a for a in (injecoes.listar(repo, datetime.combine(ini, datetime.min.time(), FUSO)) or [])
+               if a.data == info.data]
     with st.container(key="card_cal_dia"):
-        _detalhe(repo, info, dia_hoje)
+        _detalhe(repo, info, dia_hoje, apl, {m.id: m.nome_completo for m in meds})
 
     with st.container(key="card_cal_trat"):
         _tratamentos(meds, dia_hoje)
 
 
-def _detalhe(repo, info: calendario.DiaCalendario, dia_hoje: date) -> None:
+def _detalhe(repo, info: calendario.DiaCalendario, dia_hoje: date, aplicacoes: list | None = None,
+             nomes_med: dict | None = None) -> None:
+    locais = {(a.medicamento_id, a.horario): a.onde for a in aplicacoes or [] if a.horario}
     d = info.data
     rotulo = "Hoje" if d == dia_hoje else "Amanhã" if d == dia_hoje + timedelta(days=1) else \
         "Ontem" if d == dia_hoje - timedelta(days=1) else ""
@@ -118,6 +124,8 @@ def _detalhe(repo, info: calendario.DiaCalendario, dia_hoje: date) -> None:
             else:
                 situacao = chip("Programada", "")
             freq = "" if x.med.diario else f'<br><span class="dc-mu">{e(x.med.texto_frequencia)}</span>'
+            if (x.med.id, x.horario) in locais:
+                freq += f'<br><span class="dc-mu">Local: {e(locais[(x.med.id, x.horario)])}</span>'
             html(f'<div class="dc cal-item"><b class="cal-hora">{x.horario}</b><div><b>{e(x.med.nome_completo)}</b> · '
                  f'{e(x.med.por_dose)}{freq}<div style="margin-top:.15rem">{situacao}</div></div></div>')
     if info.sem_dose:
@@ -134,6 +142,12 @@ def _detalhe(repo, info: calendario.DiaCalendario, dia_hoje: date) -> None:
             st.markdown(f"**{titulo}**")
             for m in lista:
                 html(f'<div class="dc cal-item"><div>{e(texto(m))}</div></div>')
+
+    avulsas = [a for a in aplicacoes or [] if not a.horario]
+    if avulsas:
+        st.markdown("**Aplicações fora do horário**")
+        for a in avulsas:
+            html(f'<div class="dc cal-item"><b class="cal-hora">{a.aplicado_em:%H:%M}</b><div><b>{e((nomes_med or {}).get(a.medicamento_id, ""))}</b> · {e(a.onde)}</div></div>')
 
     if info.sintomas:
         st.markdown("**Sintomas registrados**")

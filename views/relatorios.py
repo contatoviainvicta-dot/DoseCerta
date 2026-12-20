@@ -10,19 +10,24 @@ import streamlit as st
 from core.config import FUSO, DIAS_RELATORIO, META_FREQUENCIA, META_GLICEMIA, META_PRESSAO
 from core.modelos import Consulta, Medicamento, Perfil, SinalVital
 from core.tempo import agora, hoje, para_datetime, quando
-from services import historico, indicadores, sintomas
+from services import historico, indicadores, injecoes, sintomas
 from services.adesao import autores_das_doses, calcular
 from services.compartilhar import nome_exibicao
 from services.agenda import carregar_recusas, mapa_tomadas
 from services.relatorio_pdf import Periodo, gerar_pdf
 from ui.componentes import chip, e, html, titulo_tela
-from ui.dialogos import registrar_sintoma
+from ui.dialogos import registrar_aplicacao, registrar_sintoma
 from views import consultas
 
 
 def _excluir(repo, sinal_id: str) -> None:
     repo.excluir_sinal(sinal_id)
     st.session_state["_aviso"] = "Registro excluído"
+
+
+def _excluir_aplicacao(repo, aplicacao_id: str) -> None:
+    repo.excluir_aplicacao(aplicacao_id)
+    st.session_state["_aviso"] = "Aplicação excluída"
 
 
 def _excluir_sintoma(repo, sintoma_id: str) -> None:
@@ -122,6 +127,12 @@ def render(repo, perfil: Perfil) -> None:
     with st.container(key="card_sintomas"):
         _diario(repo, lista_sintomas, linhas, meds, nomes, n)
 
+    injetaveis = [m for m in meds if m.injetavel]
+    aplicacoes = injecoes.listar(repo, min(_inicio_dt(inicio), agora() - timedelta(days=100))) if injetaveis else []
+    if injetaveis:
+        with st.container(key="card_injecoes"):
+            _injecoes(repo, injetaveis, aplicacoes, nomes)
+
     with st.container(key="card_pdf"):
         st.subheader("Relatório para o médico")
         st.caption(f"PDF dos últimos {n} dias, em 7 partes: identificação, resumo e indicadores de adesão, "
@@ -139,7 +150,8 @@ def render(repo, perfil: Perfil) -> None:
                                           perguntas=perguntas or "", responsaveis=responsaveis,
                                           nomes_autores=nomes, proxima=_proxima_consulta(repo),
                                           alteracoes=historico.listar(repo, desde=_inicio_dt(periodo.inicio)),
-                                          sintomas=lista_sintomas or []),
+                                          sintomas=lista_sintomas or [],
+                                          aplicacoes=[a for a in (aplicacoes or []) if a.aplicado_em >= _inicio_dt(inicio)]),
                            mime="application/pdf", file_name=f"DoseCerta_relatorio_{dia.isoformat()}.pdf", key="pdf")
 
 
@@ -448,3 +460,54 @@ def _diario(repo, lista, linhas, meds, nomes, n: int) -> None:
             else:
                 html('<div class="dc" style="font-size:.9rem;line-height:1.45">' +
                      "".join(f"<div>{e(c.texto)}</div>" for c in s.contexto) + "</div>")
+
+
+# ---------------------------------------------------------------- injeções
+def _injecoes(repo, meds, aplicacoes, nomes) -> None:
+    st.subheader("Injeções e locais de aplicação")
+    if aplicacoes is None:
+        st.caption("Ainda não configurado: rode o arquivo database/19_injecoes.sql no Supabase.")
+        return
+    agora_ = agora()
+    for m in meds:
+        regras = (f"Rodízio cadastrado: intervalo mínimo de {m.rotacao_dias} dias para repetir o mesmo local e lado."
+                  if m.rotacao_dias else "Sem rodízio cadastrado no protocolo.")
+        html(f'<p class="dc" style="margin:.6rem 0 0"><b style="font-size:1.1rem">{e(m.nome_completo)}</b><br>'
+             f'<span class="dc-mu" style="font-size:.9rem">{e(regras)}</span></p>')
+        sitios = injecoes.mapa(m, aplicacoes)
+        locais = list(dict.fromkeys(x.local for x in sitios))
+        linhas = ""
+        for loc in locais:
+            celulas = ""
+            for lado in ("esquerdo", "direito"):
+                x = next((y for y in sitios if y.local == loc and y.lado == lado), None)
+                dias = x.dias(agora_) if x else None
+                txt = "nunca" if dias is None else "hoje" if dias == 0 else "ontem" if dias == 1 else f"há {dias} dias"
+                perto = m.rotacao_dias is not None and dias is not None and dias < m.rotacao_dias
+                celulas += f'<td class="{"perto" if perto else ""}">{"⏳ " if perto else ""}{txt}</td>'
+            linhas += f"<tr><th>{e(loc)}</th>{celulas}</tr>"
+        html(f'<table class="dc apl-mapa"><tr><td></td><th>Esquerdo</th><th>Direito</th></tr>{linhas}</table>')
+        if m.rotacao_dias:
+            st.caption(f"⏳ = usado há menos de {m.rotacao_dias} dias (intervalo cadastrado).")
+            if s := injecoes.usado_ha_mais_tempo(m, aplicacoes):
+                st.caption(f"Local cadastrado usado há mais tempo: {s.onde}.")
+        if st.button("Registrar aplicação fora do horário", icon=":material/vaccines:", width="stretch",
+                     key=f"apl_avulsa_{m.id}"):
+            registrar_aplicacao(repo, m)
+        lista = injecoes.do_remedio(aplicacoes, m.id)
+        repetidas = {a.id for a, _ in injecoes.repeticoes(m, aplicacoes)}
+        if lista:
+            with st.expander(f"Histórico de aplicações ({len(lista)})"):
+                for a in lista[:15]:
+                    c1, c2 = st.columns([5, 1], vertical_alignment="center")
+                    marca = chip("Antes do intervalo", "wa") if a.id in repetidas else ""
+                    c1.markdown(f'<div class="dc"><b>{a.aplicado_em:%d/%m %H:%M}</b> · {e(a.onde)} {marca}<br>'
+                                f'<span class="dc-mu" style="font-size:.88rem">'
+                                f'{e(indicadores.rotulo_autor(a.registrado_por, a.registrado_via, nomes))}'
+                                f'{" · " + e(a.observacao) if a.observacao else ""}</span></div>',
+                                unsafe_allow_html=True)
+                    c2.button("", icon=":material/delete:", key=f"delapl_{a.id}", help="Excluir aplicação",
+                              on_click=_excluir_aplicacao, args=(repo, a.id))
+                if len(lista) > 15:
+                    st.caption(f"Mais {len(lista) - 15} no relatório em PDF.")
+    st.caption(injecoes.AVISO)

@@ -34,6 +34,7 @@ class MemoriaRepo:
         self.db.setdefault("recusas", [])
         self.db.setdefault("alteracoes", [])
         self.db.setdefault("sintomas", [])
+        self.db.setdefault("aplicacoes", [])
 
     # ---------- contas ----------
     def buscar_usuario(self, email: str) -> dict | None:
@@ -241,6 +242,27 @@ class MemoriaRepo:
 
     def excluir_sinal(self, sinal_id: str) -> None:
         self.db["sinais"] = [s for s in self.db["sinais"] if s["id"] != sinal_id]
+
+    # ---------- injeções ----------
+    def listar_aplicacoes(self, desde: datetime, med_id: str | None = None) -> list[dict]:
+        itens = [dict(a) for a in self.db["aplicacoes"] if para_datetime(a["aplicado_em"]) >= desde
+                 and (not med_id or a["medicamento_id"] == med_id)]
+        return sorted(itens, key=lambda a: a["aplicado_em"], reverse=True)
+
+    def registrar_aplicacao(self, dados: dict) -> None:
+        dados = _serial(dados)
+        if dados.get("horario"):
+            self.excluir_aplicacao_da_dose(dados["medicamento_id"], dados["data"], dados["horario"])
+        self.db["aplicacoes"].append({"id": str(uuid.uuid4()), **dados, "registrado_em": agora().isoformat(),
+                                      "registrado_por": self.autor, "registrado_via": "app"})
+
+    def excluir_aplicacao(self, aplicacao_id: str) -> None:
+        self.db["aplicacoes"] = [a for a in self.db["aplicacoes"] if a["id"] != aplicacao_id]
+
+    def excluir_aplicacao_da_dose(self, med_id: str, dia, horario: str) -> None:
+        k = (med_id, str(dia)[:10], horario)
+        self.db["aplicacoes"] = [a for a in self.db["aplicacoes"]
+                                 if (a["medicamento_id"], str(a["data"])[:10], a.get("horario")) != k]
 
     # ---------- diário de sintomas ----------
     def listar_sintomas(self, desde: datetime) -> list[dict]:

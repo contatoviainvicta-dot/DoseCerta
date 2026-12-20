@@ -91,8 +91,26 @@ def pressao_fora(sinais: list[SinalVital], agora_) -> Alerta | None:
                   f"Última fora: {ult.valor} em {ult.medido_em:%d/%m às %H:%M}.")
 
 
+def rodizio(meds: list[Medicamento], aplicacoes: list, agora_) -> list[Alerta]:
+    """Aplicação recente no mesmo local e lado antes do intervalo cadastrado no protocolo."""
+    from services import injecoes
+    alertas = []
+    for m in meds:
+        recentes = [(a, b) for a, b in injecoes.repeticoes(m, aplicacoes)
+                    if a.aplicado_em >= agora_ - timedelta(days=DIAS_RECORRENCIA)]
+        if recentes:
+            a, b = recentes[-1]
+            dias = (a.aplicado_em.date() - b.aplicado_em.date()).days
+            alertas.append(Alerta(
+                "rodizio", f"Rodízio de locais: {m.nome_completo}",
+                f"{a.onde} recebeu aplicações em {b.aplicado_em:%d/%m} e {a.aplicado_em:%d/%m} "
+                f"({'no mesmo dia' if dias == 0 else f'{dias} dias de diferença'}). "
+                f"O intervalo cadastrado é de {m.rotacao_dias} dias."))
+    return alertas
+
+
 def calcular(doses: list[Dose], registros: list[Registro], meds: list[Medicamento], sinais: list[SinalVital],
-             hoje_: date, agora_) -> list[Alerta]:
+             hoje_: date, agora_, aplicacoes: list | None = None) -> list[Alerta]:
     alertas = [doses_pendentes(doses), *atrasos_recorrentes(registros, hoje_), *termino(meds, hoje_),
-               pressao_fora(sinais, agora_)]
+               pressao_fora(sinais, agora_), *rodizio(meds, aplicacoes or [], agora_)]
     return [a for a in alertas if a]

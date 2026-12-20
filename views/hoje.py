@@ -1,21 +1,21 @@
 """Tela Hoje: rotina do dia, progresso e marcar doses."""
 from __future__ import annotations
 
+from datetime import datetime, time, timedelta
+
 import streamlit as st
 
-from core.modelos import Dose, Medicamento, Perfil
-from datetime import timedelta
-
-from core.modelos import SinalVital
+from core.config import FUSO
+from core.modelos import Dose, Medicamento, Perfil, SinalVital
 from core.tempo import agora, data_extenso, hoje, saudacao
-from services import alertas_inteligentes
+from services import alertas_inteligentes, injecoes
 from services.adesao import calcular
 from services.agenda import TURNOS, atrasadas, carregar_recusas, doses_do_dia, mapa_tomadas, resumo, turno_de
 from services.alertas import link_whatsapp, msg_atraso
 from services.estoque import analisar
 from services.exemplo import carregar_exemplo
 from ui.componentes import barra, chip, e, html, svg
-from ui.dialogos import novo_medicamento, recusar_dose, registrar_sintoma
+from ui.dialogos import novo_medicamento, recusar_dose, registrar_aplicacao, registrar_sintoma
 from ui.sessao import sair
 from views import agua, compartilhar, consultas
 
@@ -30,6 +30,11 @@ def _alternar_dose(repo, dose: Dose) -> None:
     dia = hoje()
     if dose.tomada:
         repo.desmarcar_dose(dose.med.id, dia, dose.horario)
+        if dose.med.injetavel:
+            try:
+                repo.excluir_aplicacao_da_dose(dose.med.id, dia, dose.horario)
+            except Exception:  # arquivo database/19_injecoes.sql ainda não rodado
+                pass
         return
     repo.marcar_dose(dose.med.id, dia, dose.horario)
     m = dose.med
@@ -94,6 +99,12 @@ def render(repo, perfil: Perfil) -> None:
             st.link_button(f"Avisar {perfil.cuidador_primeiro_nome} no WhatsApp", type="primary", width="stretch",
                            url=link_whatsapp(perfil.cuidador_telefone, msg_atraso(perfil, late)), icon=":material/chat:")
 
+    aplicacoes = {}
+    if any(d.med.injetavel for d in doses):
+        inicio_dia = datetime.combine(dia, time.min, FUSO)
+        aplicacoes = {(a.medicamento_id, a.horario): a for a in (injecoes.listar(repo, inicio_dia) or [])
+                      if a.data == dia and a.horario}
+
     for turno, _ in TURNOS:
         lista = [d for d in doses if turno_de(d.horario) == turno]
         if not lista:
@@ -101,7 +112,7 @@ def render(repo, perfil: Perfil) -> None:
         html(f'<div class="dc dc-turno">{svg(_ICONE_TURNO[turno], 30)}<h2>{turno}</h2>'
              f'<span class="dc-mu"><b>{sum(d.tomada for d in lista)} de {len(lista)}</b></span></div>')
         for d in lista:
-            _cartao_dose(repo, d)
+            _cartao_dose(repo, d, aplicacoes.get((d.med.id, d.horario)))
 
     agua.cartao(repo, perfil)
 
@@ -120,7 +131,7 @@ def render(repo, perfil: Perfil) -> None:
         novo_medicamento(repo)
 
 
-def _cartao_dose(repo, d: Dose) -> None:
+def _cartao_dose(repo, d: Dose, aplicacao=None) -> None:
     rotulo = {"tomada": (f"Tomado às {d.tomado_em.strftime('%H:%M')}" if d.tomado_em else "Tomado", "ok"),
               "recusada": ("Não tomada", ""),
               "atrasada": ("Atrasada", "bad"), "agora": ("Hora de tomar", "wa"), "pendente": ("Pendente", "")}[d.status]
@@ -134,6 +145,9 @@ def _cartao_dose(repo, d: Dose) -> None:
             html(f'<p class="dc dc-mu" style="margin:0 0 .4rem;font-size:.9rem">Motivo: {e(d.recusa)}</p>')
             st.button("Desfazer", width="stretch", icon=":material/undo:", key=f"desrec_{d.chave}", help="Volta a dose para pendente",
                       on_click=_desfazer_recusa, args=(repo, d))
+            return
+        if d.med.injetavel:
+            _botoes_injecao(repo, d, aplicacao)
             return
         st.button("Tomado" if d.tomada else "Marcar como tomado", type="primary", width="stretch",
                   icon=":material/check:" if d.tomada else ":material/medication:",
@@ -159,15 +173,35 @@ def _alertas(repo, perfil: Perfil, meds: list[Medicamento], doses: list[Dose], d
                           recusas=carregar_recusas(repo, ini, dia))
         sinais = [SinalVital.de_dict(x) for x in
                   repo.listar_sinais(agora() - timedelta(days=alertas_inteligentes.DIAS_PRESSAO + 1))]
-        lista = alertas_inteligentes.calcular(doses, semana.registros, meds, sinais, dia, agora())
+        aplicacoes = []
+        if any(m.injetavel and m.rotacao_dias for m in meds):
+            aplicacoes = injecoes.listar(repo, agora() - timedelta(days=100)) or []
+        lista = alertas_inteligentes.calcular(doses, semana.registros, meds, sinais, dia, agora(), aplicacoes)
     except Exception:  # um alerta nunca pode derrubar a tela Hoje
         lista = alertas_inteligentes.calcular(doses, [], meds, [], dia, agora())
     if not lista:
         return
     icones = {"pendentes": "relogio", "recorrente": "alerta", "estoque": "pilula", "termino": "calendario",
-              "pressao": "coracao"}
+              "pressao": "coracao", "rodizio": "alerta"}
     with st.container(key="card_alertas"):
         html(f'<div class="dc"><div class="dc-row"><h3 style="margin:0">Alertas</h3>{chip(str(len(lista)), "bad")}</div>' +
              "".join(f'<div class="dc-alerta {a.nivel}">{svg(icones.get(a.tipo, "alerta"), 24, 2.2)}'
                      f'<div><p><b>{e(a.titulo)}</b></p><p class="dc-mu">{e(a.detalhe)}</p></div></div>' for a in lista) +
              f'<p class="dc-mu" style="font-size:.82rem;margin:.6rem 0 0">{e(alertas_inteligentes.AVISO)}</p></div>')
+
+
+def _botoes_injecao(repo, d: Dose, aplicacao) -> None:
+    if d.tomada:
+        if aplicacao:
+            html(f'<p class="dc dc-mu" style="margin:0 0 .4rem;font-size:.9rem">Local: <b>{e(aplicacao.onde)}</b></p>')
+        elif st.button("Informar o local da aplicação", type="tertiary", width="stretch", icon=":material/add_location:",
+                       key=f"apl_local_{d.chave}"):
+            registrar_aplicacao(repo, d.med, d.horario, tomada=True)
+        st.button("Aplicado", type="primary", width="stretch", icon=":material/check:", key=f"ok_{d.chave}",
+                  on_click=_alternar_dose, args=(repo, d), help="Toque de novo para desfazer")
+        return
+    if st.button("Registrar aplicação", type="primary", width="stretch", icon=":material/vaccines:",
+                 key=f"aplicar_{d.chave}"):
+        registrar_aplicacao(repo, d.med, d.horario)
+    if st.button("Não vou tomar", type="tertiary", width="stretch", icon=":material/block:", key=f"recusar_{d.chave}"):
+        recusar_dose(repo, d)

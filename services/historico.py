@@ -53,8 +53,19 @@ def resumo_inicio(dados: dict) -> str:
         partes.append(dados["instrucao"])
     if dados.get("frequencia", "diaria") != "diaria":
         partes.append(_freq(dados))
+    if dados.get("injetavel"):
+        partes.append(_inj(dados))
     partes.append(_duracao(para_data(dados["ate"]) if dados.get("ate") else None))
     return " · ".join(partes)
+
+
+def _inj(d) -> str:
+    g = d.get if isinstance(d, dict) else lambda k, padrao=None: getattr(d, k, padrao)
+    if not g("injetavel"):
+        return "não é injeção"
+    locais = ", ".join(g("locais_aplicacao") or []) or "locais não informados"
+    rod = f"rodízio a cada {g('rotacao_dias')} dias" if g("rotacao_dias") else "sem rodízio"
+    return f"injeção ({locais}; {rod})"
 
 
 def _freq(d) -> str:
@@ -84,6 +95,8 @@ def mudancas(antes: Medicamento, dados: dict) -> list[str]:
     novo_desde = para_data(dados["desde"]) if dados.get("desde") else None
     if novo_desde and antes.desde and novo_desde != antes.desde:
         saida.append(f"Início: {antes.desde:%d/%m/%Y} → {novo_desde:%d/%m/%Y}")
+    if "injetavel" in dados and _inj(dados) != _inj(antes):
+        saida.append(f"Aplicação: {_inj(antes)} → {_inj(dados)}")
     novo_ate = para_data(dados["ate"]) if dados.get("ate") else None
     if "ate" in dados and novo_ate != antes.ate:
         saida.append(f"Duração: {_duracao(antes.ate)} → {_duracao(novo_ate)}")

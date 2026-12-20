@@ -231,6 +231,26 @@ class SupabaseRepo:
     def excluir_sinal(self, sinal_id: str) -> None:
         self._t("sinais_vitais").delete().eq("id", sinal_id).eq("usuario_id", self.uid).execute()
 
+    # ---------- injeções ----------
+    def listar_aplicacoes(self, desde: datetime, med_id: str | None = None) -> list[dict]:
+        q = self._t("aplicacoes").select("*").eq("usuario_id", self.uid).gte("aplicado_em", desde.isoformat())
+        if med_id:
+            q = q.eq("medicamento_id", med_id)
+        return q.order("aplicado_em", desc=True).limit(500).execute().data
+
+    def registrar_aplicacao(self, dados: dict) -> None:
+        if dados.get("horario"):            # uma aplicação por dose: a nova substitui a anterior
+            self.excluir_aplicacao_da_dose(dados["medicamento_id"], dados["data"], dados["horario"])
+        self._t("aplicacoes").insert({**_serial(dados), "usuario_id": self.uid, "registrado_em": agora().isoformat(),
+                                      "registrado_por": self.autor or self.uid, "registrado_via": "app"}).execute()
+
+    def excluir_aplicacao(self, aplicacao_id: str) -> None:
+        self._t("aplicacoes").delete().eq("id", aplicacao_id).eq("usuario_id", self.uid).execute()
+
+    def excluir_aplicacao_da_dose(self, med_id: str, dia: date, horario: str) -> None:
+        (self._t("aplicacoes").delete().eq("usuario_id", self.uid).eq("medicamento_id", med_id)
+         .eq("data", dia.isoformat() if isinstance(dia, date) else dia).eq("horario", horario).execute())
+
     # ---------- diário de sintomas ----------
     def listar_sintomas(self, desde: datetime) -> list[dict]:
         return (self._t("sintomas").select("*").eq("usuario_id", self.uid).gte("inicio", desde.isoformat())
@@ -285,6 +305,10 @@ class SupabaseRepo:
         try:
             self._t("sintomas").delete().eq("usuario_id", self.uid).execute()
         except Exception:  # arquivo 17 ainda não rodado
+            pass
+        try:
+            self._t("aplicacoes").delete().eq("usuario_id", self.uid).execute()
+        except Exception:  # arquivo 19 ainda não rodado
             pass
         self._t("perfis").upsert({"usuario_id": self.uid, **PERFIL_PADRAO}).execute()
 

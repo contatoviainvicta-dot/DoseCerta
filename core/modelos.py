@@ -10,7 +10,9 @@ from core.tempo import para_data, para_datetime
 
 
 def plural(n: int, palavra: str) -> str:
-    return f"{n} {palavra if n == 1 else palavra + 's'}"
+    if n == 1:
+        return f"{n} {palavra}"
+    return f"{n} {palavra[:-2] + 'ões' if palavra.endswith('ão') else palavra + 's'}"
 
 
 @dataclass
@@ -70,6 +72,10 @@ class Medicamento:
     dia_mes: int | None = None       # 1 a 31 (mensal; nos meses mais curtos, o último dia)
     ciclo_uso: int | None = None     # dias tomando (ciclo)
     ciclo_pausa: int | None = None   # dias de pausa (ciclo)
+    # Injeções
+    injetavel: bool = False
+    locais_aplicacao: list[str] = field(default_factory=list)
+    rotacao_dias: int | None = None  # não repetir o mesmo local+lado antes de N dias (None = sem aviso)
 
     @classmethod
     def de_dict(cls, d: dict) -> "Medicamento":
@@ -85,6 +91,8 @@ class Medicamento:
             dia_mes=int(d["dia_mes"]) if d.get("dia_mes") else None,
             ciclo_uso=int(d["ciclo_uso"]) if d.get("ciclo_uso") else None,
             ciclo_pausa=int(d["ciclo_pausa"]) if d.get("ciclo_pausa") is not None and d.get("ciclo_uso") else None,
+            injetavel=bool(d.get("injetavel")), locais_aplicacao=list(d.get("locais_aplicacao") or []),
+            rotacao_dias=int(d["rotacao_dias"]) if d.get("rotacao_dias") else None,
         )
 
     def vigente_em(self, dia: date) -> bool:

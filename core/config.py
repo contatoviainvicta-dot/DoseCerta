@@ -35,7 +35,7 @@ NOMES_PALETA = {"petroleo": "Padrão", "contraste": "Alto contraste"}
 TAMANHOS_FONTE = {"padrao": 18, "grande": 22}
 NOMES_FONTE = {"padrao": "Padrão", "grande": "Extra grande"}
 
-UNIDADES = ["comprimido", "cápsula", "dose"]
+UNIDADES = ["comprimido", "cápsula", "dose", "aplicação"]
 INSTRUCOES = [
     "Em jejum", "Após o café da manhã", "Após o almoço", "Após o jantar",
     "Antes de dormir", "Junto com uma refeição",
@@ -64,3 +64,7 @@ DIAS_RELATORIO = 30
 SINTOMAS_COMUNS = ["Tontura", "Náusea", "Dor de cabeça", "Sonolência", "Fadiga", "Dor abdominal", "Diarreia"]
 DURACOES_SINTOMA = {"menos_1h": "Menos de 1 hora", "1_6h": "De 1 a 6 horas", "6_24h": "De 6 a 24 horas",
                     "mais_1d": "Mais de 1 dia", "continua": "Ainda presente"}
+
+# Injeções: locais de aplicação mais comuns (o paciente escolhe os da orientação recebida)
+LOCAIS_APLICACAO = ["Abdômen", "Coxa", "Braço", "Glúteo"]
+LADOS = {"esquerdo": "Esquerdo", "direito": "Direito"}

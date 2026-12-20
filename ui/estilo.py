@@ -92,6 +92,13 @@ h1,h2,h3{color:var(--ink)}
 .cal-item{display:flex;gap:.6rem;align-items:flex-start;padding:.45rem 0;border-bottom:1px solid var(--line)}
 .stApp .cal-hora{color:var(--p);min-width:3rem}
 
+/* mapa de rodízio das injeções */
+.apl-mapa{width:100%%;border-collapse:separate;border-spacing:4px;margin:.4rem 0;font-size:.92rem}
+.apl-mapa th{text-align:left;font-weight:700;color:var(--ink);padding:.2rem .3rem}
+.apl-mapa td{background:var(--ps);border-radius:10px;padding:.45rem .5rem;text-align:center;color:var(--ink)}
+.apl-mapa td:empty{background:transparent}
+.apl-mapa td.perto{background:var(--was);color:var(--wa);font-weight:700}
+
 /* botão flutuante */
 .st-key-fab{position:fixed;right:max(1rem,calc(50vw - 244px));bottom:calc(6.2rem + env(safe-area-inset-bottom));z-index:98;width:auto!important}
 .st-key-fab button{min-height:4rem;border-radius:999px;padding:0 1.4rem;box-shadow:0 6px 18px rgba(0,0,0,.25)}

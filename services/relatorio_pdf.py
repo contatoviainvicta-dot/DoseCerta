@@ -88,7 +88,7 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
               periodo: Periodo | None = None, anotacoes: str = "", *, perguntas: str = "",
               responsaveis: list[str] | None = None, nomes_autores: dict[str, str] | None = None,
               proxima: Consulta | None = None, alteracoes: list | None = None, modo: str = "completo",
-              sintomas: list | None = None) -> bytes:
+              sintomas: list | None = None, aplicacoes: list | None = None) -> bytes:
     """anotacoes = observações do paciente e cuidador (seção 5); perguntas = questões para o médico (seção 6).
 
     modo="painel" gera só o painel de inteligência: identificação, indicadores, comparação entre
@@ -309,6 +309,8 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
         if len(alteracoes) > 40:
             texto(f"As 40 mais recentes de {len(alteracoes)}.", 8, "", SUAVE, 4)
 
+    _secao_aplicacoes(pdf, meds, aplicacoes or [], nomes, titulo, vazio, texto, fonte, tabela)
+
     # ---------- 4. sinais vitais ----------
     titulo("4. Sinais vitais", espaco=100,
            sub=f"Medidas registradas no período. Referências gerais usadas no app (não substituem a meta "
@@ -479,6 +481,45 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
     _linhas(pdf, largura, 6)
 
     return bytes(pdf.output())
+
+
+def _secao_aplicacoes(pdf, meds, aplicacoes, nomes, titulo, vazio, texto, fonte, tabela) -> None:
+    """Injetáveis: protocolo de rodízio cadastrado e histórico de locais de aplicação."""
+    from services.injecoes import AVISO as AVISO_INJ, repeticoes
+    injetaveis = [m for m in meds if m.injetavel]
+    if not injetaveis:
+        return
+    titulo("Aplicações de injetáveis", nivel=2, espaco=_alto_tabela(min(len(aplicacoes), 6), 6, 30), sub=AVISO_INJ)
+    for m in injetaveis:
+        regra = (f"intervalo mínimo de {m.rotacao_dias} dias para repetir o mesmo local e lado"
+                 if m.rotacao_dias else "sem rodízio cadastrado")
+        locais = ", ".join(m.locais_aplicacao) or "não informados"
+        rep = repeticoes(m, aplicacoes)
+        extra = f" Aplicações antes do intervalo: {len(rep)}." if m.rotacao_dias else ""
+        texto(f"{m.nome_completo}: locais indicados - {locais}; {regra}.{extra}", 8.5, "", SUAVE, 4.3)
+    if not aplicacoes:
+        vazio("Nenhuma aplicação registrada no período.")
+        return
+    nome_med = {m.id: m.nome_completo for m in meds}
+    repetidas = {a.id for m in injetaveis for a, _ in repeticoes(m, aplicacoes)}
+    lista = sorted(aplicacoes, key=lambda a: a.aplicado_em, reverse=True)
+    with pdf.table(col_widths=(20, 30, 26, 24), line_height=4.6, text_align="LEFT", padding=1, **tabela) as t:
+        fonte(8.5)
+        t.row(["Data e hora", "Medicamento", _t("Local e lado"), "Registrado por"])
+        for a in lista[:40]:
+            linha = t.row()
+            linha.cell(a.aplicado_em.strftime("%d/%m/%Y %H:%M"))
+            linha.cell(_t(nome_med.get(a.medicamento_id, "-")))
+            linha.cell(_t(a.onde + (" *" if a.id in repetidas else "")),
+                       style=FontFace(emphasis="BOLD" if a.id in repetidas else ""))
+            linha.cell(_t(ind_mod.rotulo_autor(a.registrado_por, a.registrado_via, nomes)))
+    notas = []
+    if repetidas:
+        notas.append("* Mesmo local e lado antes do intervalo cadastrado.")
+    if len(lista) > 40:
+        notas.append(f"As 40 mais recentes de {len(lista)}.")
+    if notas:
+        texto(" ".join(notas), 8, "", SUAVE, 4)
 
 
 def _secao_sintomas(pdf, largura, sintomas, adesao, periodo, nomes, titulo, vazio, texto, fonte, tabela) -> None:

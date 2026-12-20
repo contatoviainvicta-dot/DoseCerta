@@ -20,12 +20,12 @@ html{font-size:%(fs)spx}
 :is(.stApp,[role=dialog]) [data-testid="stMarkdownContainer"],.dc,:is(.stApp,[role=dialog]) [data-baseweb]{font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif!important}
 .stApp{-webkit-font-smoothing:antialiased;color:var(--ink);letter-spacing:-.005em}
 [data-testid="stHeader"]{background:transparent;height:0}
-.block-container{max-width:600px!important;padding:1.1rem 1rem calc(var(--nav-h) + 6.5rem)!important}
+.block-container{max-width:600px!important;padding:3.4rem 1rem calc(var(--nav-h) + 3rem)!important}
 :is(.stApp,[role=dialog]) h1,:is(.stApp,[role=dialog]) h2,:is(.stApp,[role=dialog]) h3{color:var(--ink);letter-spacing:-.02em}
 :is(.stApp,[role=dialog]) h3{font-size:1.15rem!important;line-height:1.3!important;font-weight:700!important;padding:.1rem 0 .2rem!important}
 :is(.stApp,[role=dialog]) [data-testid="stCaptionContainer"],:is(.stApp,[role=dialog]) [data-testid="stCaptionContainer"] p{color:var(--mu)!important}
 :is(.stApp,[role=dialog]) a{color:var(--p)}
-:is(.stApp,[role=dialog]) [data-testid="stVerticalBlock"]{gap:.85rem}
+:is(.stApp,[role=dialog]) [data-testid="stVerticalBlock"]{gap:.75rem}
 
 /* ---------- botões ---------- */
 .stButton button,.stLinkButton a,.stDownloadButton button,.stFormSubmitButton button,.stPopover button{
@@ -84,7 +84,7 @@ html{font-size:%(fs)spx}
 .st-key-lembranca{display:none!important}
 .dc-ola .data{font-size:.78rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);margin:0}
 :is(.stApp,[role=dialog]) .dc-ola h1{font-size:1.6rem!important;font-weight:800!important;line-height:1.15!important;margin:.15rem 0 .1rem!important;padding:0!important}
-.dc-ola .sub{color:var(--mu);margin:0;font-size:.95rem}
+.dc-ola .sub{color:var(--mu);margin:0 0 .5rem;font-size:.95rem}
 .st-key-aa,.st-key-avatar{flex:0 0 auto!important;width:auto!important}
 .st-key-aa button{min-height:2.9rem;min-width:2.9rem;border-radius:999px!important;padding:0!important;background:var(--card)!important;border:var(--bw) solid var(--line)!important;color:var(--ink)!important}
 .st-key-avatar button{min-height:3.2rem;min-width:3.2rem;border-radius:999px!important;padding:0!important;
@@ -104,8 +104,8 @@ html{font-size:%(fs)spx}
 .dc-hero .msg{margin-top:.75rem!important;padding-top:.7rem;border-top:1px solid rgba(255,255,255,.18);font-size:.95rem}
 
 /* títulos de seção */
-.dc-secao{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem;margin:.9rem 0 -.2rem}
-:is(.stApp,[role=dialog]) .dc-secao h2{font-size:1.2rem!important;font-weight:700!important;margin:0!important;padding:0!important}
+.dc-secao{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem;margin:1.2rem 0 .3rem;line-height:1.3}
+:is(.stApp,[role=dialog]) .dc-secao h2{font-size:1.2rem!important;font-weight:700!important;line-height:1.3!important;margin:0!important;padding:0!important}
 .dc-secao>span{color:var(--mu);font-size:.88rem;font-weight:500}
 
 /* cartão de medicamento */
@@ -118,16 +118,16 @@ html{font-size:%(fs)spx}
 :is(.stApp,[role=dialog]) .dc-med .st{margin:.45rem 0 0!important;line-height:1}
 .dc-med .dc-chip{font-size:.8rem}
 :is(.stApp,[role=dialog]) .dc [data-testid="stHeaderActionElements"]{display:none!important}
-.dc-horas{display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:.85rem;padding-top:.7rem;font-size:.88rem;color:var(--mu)}
+.dc-horas{display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:.7rem;padding-top:.6rem;font-size:.88rem;color:var(--mu)}
 .dc-horas b{color:var(--ink);font-weight:600}
-.dc-horas{margin-bottom:.3rem}
+.dc-horas{margin-bottom:.5rem}
 .dc-horas .reg{font-weight:600}
 .dc-horas .reg.ok{color:var(--ok)}.dc-horas .reg.wa{color:var(--wa)}.dc-horas .reg.info{color:var(--p)}.dc-horas .reg.bad{color:var(--bad)}
 .dc-nota{font-size:.86rem;color:var(--mu);margin:.5rem 0 0!important}
 
 /* turnos da rotina */
-.dc-turno{display:flex;align-items:center;gap:.55rem;margin:.6rem 0 -.25rem}
-.dc-turno .tico{width:2rem;height:2rem;border-radius:10px;display:flex;align-items:center;justify-content:center;background:var(--ps);color:var(--p)}
+.dc-turno{display:flex;align-items:center;gap:.55rem;margin:.4rem 0 .3rem;min-height:2rem}
+.dc-turno .tico{flex:none;width:2rem;height:2rem;border-radius:10px;display:flex;align-items:center;justify-content:center;background:var(--ps);color:var(--p)}
 :is(.stApp,[role=dialog]) .dc-turno h3{font-size:1rem!important;margin:0!important;padding:0!important;font-weight:700!important}
 .dc-turno>span:last-child{margin-left:auto;font-size:.85rem;color:var(--mu);font-weight:600}
 
@@ -165,10 +165,6 @@ html{font-size:%(fs)spx}
 .st-key-nav button[kind=primary] [data-testid="stIconMaterial"]{background:var(--ps);border-radius:999px;padding:.1rem .9rem}
 .st-key-nav [data-testid="stIconMaterial"]{font-size:1.55rem}
 
-/* botão flutuante */
-.st-key-fab{position:fixed;right:max(1rem,calc(50vw - 284px));bottom:calc(var(--nav-h) + 1.4rem + env(safe-area-inset-bottom));z-index:98;width:auto!important}
-@media (min-width:640px){.st-key-fab{bottom:calc(var(--nav-h) + 2.3rem)}}
-.st-key-fab button{min-height:3.5rem;border-radius:999px;padding:0 1.3rem;box-shadow:0 8px 22px rgba(17,94,105,.35)!important}
 
 /* ---------- calendário ---------- */
 .st-key-cal_topo{flex-wrap:nowrap!important}
@@ -248,7 +244,7 @@ html{font-size:%(fs)spx}
 .dc-vazio .dc-ico{margin:0 auto .5rem}
 
 /* telas largas (tablet e computador): mais respiro */
-@media (min-width:768px){.block-container{padding-top:2rem!important}:is(.stApp,[role=dialog]) .dc-ola h1{font-size:1.85rem!important}}
+@media (min-width:768px){.block-container{padding-top:3.6rem!important}:is(.stApp,[role=dialog]) .dc-ola h1{font-size:1.85rem!important}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 """
 

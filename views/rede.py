@@ -64,11 +64,12 @@ def render(repo, perfil: Perfil) -> None:
         for campo, rotulo, ajuda in [
             ("alerta_cuidador", "Avisar cuidador", "Se uma dose atrasar mais de 1 hora"),
             ("alerta_sonoro", "Alerta sonoro insistente", "Toca de novo a cada 5 min até confirmar"),
-            ("lembrete_agua", "Lembrete de hidratação", "Um copo de água a cada 2 horas, das 8h às 20h"),
+            ("lembrete_agua", "Lembrete de hidratação", "Um copo de água a cada 2 horas, das 8h às 20h. "
+             "Mostra o contador de copos na tela Hoje e, com o Telegram conectado, avisa por lá também"),
         ]:
             st.toggle(rotulo, value=getattr(perfil, campo), key=f"tg_{campo}", on_change=_salvar, args=(repo, campo, f"tg_{campo}"))
             st.caption(ajuda)
-        st.caption("Os lembretes tocam enquanto o DoseCerta estiver aberto no celular ou no computador.")
+        st.caption("No app, os lembretes tocam enquanto o DoseCerta estiver aberto. Pelo Telegram, chegam mesmo com o app fechado.")
 
     with st.container(key="card_aparencia"):
         st.subheader("Aparência")

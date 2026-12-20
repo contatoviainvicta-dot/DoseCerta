@@ -1,0 +1,246 @@
+"""Repositório em memória (modo demonstração).
+
+Usado quando o Supabase não está configurado. Os dados duram só enquanto a aba
+estiver aberta. Segue as mesmas regras do banco, inclusive o ajuste de estoque.
+"""
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+
+from core.tempo import agora, para_data, para_datetime
+from data.supabase_repo import PERFIL_PADRAO
+
+
+class MemoriaRepo:
+    def __init__(self, armazem: dict, usuario_id: str | None = None):
+        self.contas = armazem.setdefault("usuarios", {})       # e-mail -> conta
+        self.sessoes = armazem.setdefault("sessoes", {})       # resumo da chave -> lembrança
+        self.convites = armazem.setdefault("convites", {})
+        self.acessos = armazem.setdefault("acessos", [])       # (paciente, cuidador)
+        self.armazem_dados = armazem.setdefault("dados", {})
+        self.db = armazem.setdefault("dados", {}).setdefault(usuario_id or "-", {})
+        self._preparar()
+
+    def _preparar(self) -> None:
+        self.db.setdefault("perfil", dict(PERFIL_PADRAO))
+        self.db.setdefault("medicamentos", [])
+        self.db.setdefault("doses", [])
+        self.db.setdefault("sinais", [])
+        self.db.setdefault("consultas", [])
+        self.db.setdefault("agua", {})
+
+    # ---------- contas ----------
+    def buscar_usuario(self, email: str) -> dict | None:
+        c = self.contas.get(email)
+        return dict(c) if c else None
+
+    def criar_usuario(self, email: str, senha_hash: str) -> dict:
+        self.contas[email] = {"id": str(uuid.uuid4()), "email": email, "senha_hash": senha_hash}
+        return dict(self.contas[email])
+
+    def registrar_acesso(self, usuario_id: str) -> None:
+        pass
+
+    def _conta(self, usuario_id: str) -> dict | None:
+        return next((c for c in self.contas.values() if c["id"] == usuario_id), None)
+
+    def salvar_senha(self, usuario_id: str, senha_hash: str) -> None:
+        if c := self._conta(usuario_id):
+            c.update(senha_hash=senha_hash, codigo_hash=None, codigo_expira=None, codigo_tentativas=0)
+
+    def salvar_codigo(self, usuario_id: str, codigo_hash: str, expira) -> None:
+        if c := self._conta(usuario_id):
+            c.update(codigo_hash=codigo_hash, codigo_expira=expira.isoformat(), codigo_tentativas=0)
+
+    def contar_tentativa(self, usuario_id: str, tentativas: int) -> None:
+        if c := self._conta(usuario_id):
+            c["codigo_tentativas"] = tentativas
+
+    def telegram_da_conta(self, usuario_id: str) -> int | None:
+        return None  # sem Supabase não há Telegram
+
+    # ---------- lembranças de login (só valem enquanto a aba estiver aberta) ----------
+    def criar_sessao(self, token_hash: str, usuario_id: str, expira: datetime) -> None:
+        self.sessoes[token_hash] = {"usuario_id": usuario_id, "expira_em": expira.isoformat(),
+                                    "ultimo_uso": agora().isoformat()}
+
+    def buscar_sessao(self, token_hash: str) -> dict | None:
+        s = self.sessoes.get(token_hash)
+        if not s:
+            return None
+        conta = self._conta(s["usuario_id"]) or {}
+        return {**s, "email": conta.get("email")}
+
+    def renovar_sessao(self, token_hash: str, expira: datetime) -> None:
+        if s := self.sessoes.get(token_hash):
+            s.update(expira_em=expira.isoformat(), ultimo_uso=agora().isoformat())
+
+    def apagar_sessao(self, token_hash: str) -> None:
+        self.sessoes.pop(token_hash, None)
+
+    def apagar_sessoes(self, usuario_id: str, exceto: str | None = None) -> None:
+        for k in [k for k, s in self.sessoes.items() if s["usuario_id"] == usuario_id and k != exceto]:
+            del self.sessoes[k]
+
+    # ---------- conta compartilhada ----------
+    def criar_convite(self, codigo_hash: str, paciente_id: str, expira: datetime) -> None:
+        self.convites[codigo_hash] = {"paciente_id": paciente_id, "expira_em": expira, "usado": False}
+
+    def aceitar_convite(self, codigo_hash: str, cuidador_id: str) -> str | None:
+        c = self.convites.get(codigo_hash)
+        if not c or c["usado"] or c["expira_em"] < agora() or c["paciente_id"] == cuidador_id:
+            return None
+        c["usado"] = True
+        if (c["paciente_id"], cuidador_id) not in self.acessos:
+            self.acessos.append((c["paciente_id"], cuidador_id))
+        return c["paciente_id"]
+
+    def ver_convite(self, codigo_hash: str) -> dict | None:
+        c = self.convites.get(codigo_hash)
+        if not c:
+            return None
+        nome = self.armazem_dados.get(c["paciente_id"], {}).get("perfil", {}).get("nome", "")
+        return {"paciente_id": c["paciente_id"], "nome": nome, "valido": not c["usado"] and c["expira_em"] > agora()}
+
+    def _resumo_conta(self, usuario_id: str) -> dict:
+        conta = self._conta(usuario_id) or {}
+        perfil = self.armazem_dados.get(usuario_id, {}).get("perfil", {})
+        return {"id": usuario_id, "email": conta.get("email", ""), "nome": perfil.get("nome", "")}
+
+    def listar_pacientes(self, cuidador_id: str) -> list[dict]:
+        return [self._resumo_conta(p) for p, c in self.acessos if c == cuidador_id]
+
+    def listar_cuidadores(self, paciente_id: str) -> list[dict]:
+        return [self._resumo_conta(c) for p, c in self.acessos if p == paciente_id]
+
+    def remover_acesso(self, paciente_id: str, cuidador_id: str) -> None:
+        self.acessos[:] = [a for a in self.acessos if a != (paciente_id, cuidador_id)]
+
+    def adotar_dados_antigos(self, usuario_id: str) -> None:
+        pass
+
+    # ---------- configurações ----------
+    def obter_config(self, chave: str) -> str | None:
+        return None  # sem Supabase não há robô do Telegram
+
+    # ---------- perfil ----------
+    def obter_perfil(self) -> dict:
+        return dict(self.db["perfil"])
+
+    def salvar_perfil(self, **campos) -> None:
+        self.db["perfil"].update({k: (v.isoformat() if isinstance(v, date) else v) for k, v in campos.items()})
+
+    # ---------- medicamentos ----------
+    def _med(self, med_id: str) -> dict | None:
+        return next((m for m in self.db["medicamentos"] if m["id"] == med_id), None)
+
+    def listar_medicamentos(self) -> list[dict]:
+        dia = agora().date().isoformat()
+        return sorted((dict(m) for m in self.db["medicamentos"]
+                       if m.get("ativo", True) and (not m.get("ate") or m["ate"] >= dia)), key=lambda m: m["nome"])
+
+    def medicamentos_desde(self, inicio: date) -> list[dict]:
+        ini = inicio.isoformat()
+        return sorted((dict(m) for m in self.db["medicamentos"]
+                       if m.get("ativo", True) and (not m.get("ate") or m["ate"] >= ini)), key=lambda m: m["nome"])
+
+    def tratamentos_concluidos(self, desde: date) -> list[dict]:
+        hoje_, ini = agora().date().isoformat(), desde.isoformat()
+        itens = [dict(m) for m in self.db["medicamentos"]
+                 if m.get("ativo", True) and m.get("ate") and ini <= m["ate"] < hoje_]
+        return sorted(itens, key=lambda m: m["ate"], reverse=True)[:30]
+
+    def criar_medicamento(self, dados: dict) -> dict:
+        med = {"id": str(uuid.uuid4()), "ativo": True, "desde": agora().date().isoformat(), **_serial(dados)}
+        self.db["medicamentos"].append(med)
+        return dict(med)
+
+    def atualizar_medicamento(self, med_id: str, dados: dict) -> None:
+        if m := self._med(med_id):
+            m.update(_serial(dados))
+
+    def excluir_medicamento(self, med_id: str) -> None:
+        if m := self._med(med_id):
+            m["ativo"] = False
+
+    def repor_estoque(self, med_id: str, quantidade: int) -> None:
+        if m := self._med(med_id):
+            m["estoque"] += max(int(quantidade), 0)
+
+    # ---------- doses ----------
+    def doses_no_periodo(self, inicio: date, fim: date) -> list[dict]:
+        return [dict(d) for d in self.db["doses"] if inicio <= para_data(d["data"]) <= fim]
+
+    def _achar(self, med_id, dia, horario):
+        k = (med_id, dia.isoformat(), horario)
+        return next((d for d in self.db["doses"] if (d["medicamento_id"], d["data"], d["horario"]) == k), None)
+
+    def marcar_dose(self, med_id: str, dia: date, horario: str, tomado_em: datetime | None = None) -> None:
+        if self._achar(med_id, dia, horario):
+            return
+        self.db["doses"].append({"medicamento_id": med_id, "data": dia.isoformat(), "horario": horario,
+                                 "tomado_em": (tomado_em or agora()).isoformat()})
+        if m := self._med(med_id):
+            m["estoque"] = max(m["estoque"] - m.get("qtd_por_dose", 1), 0)
+
+    def desmarcar_dose(self, med_id: str, dia: date, horario: str) -> None:
+        if d := self._achar(med_id, dia, horario):
+            self.db["doses"].remove(d)
+            if m := self._med(med_id):
+                m["estoque"] += m.get("qtd_por_dose", 1)
+
+    def inserir_doses(self, linhas: list[dict]) -> None:
+        for l in linhas:
+            l = _serial(l)
+            if not self._achar(l["medicamento_id"], para_data(l["data"]), l["horario"]):
+                self.db["doses"].append(l)
+
+    # ---------- sinais vitais ----------
+    def listar_sinais(self, desde: datetime) -> list[dict]:
+        itens = [dict(s) for s in self.db["sinais"] if para_datetime(s["medido_em"]) >= desde]
+        return sorted(itens, key=lambda s: s["medido_em"], reverse=True)
+
+    def criar_sinal(self, tipo: str, valor1: int, valor2: int | None, medido_em: datetime | None = None) -> None:
+        self.db["sinais"].append({"id": str(uuid.uuid4()), "tipo": tipo, "valor1": int(valor1),
+                                  "valor2": int(valor2) if valor2 is not None else None,
+                                  "medido_em": (medido_em or agora()).isoformat()})
+
+    def excluir_sinal(self, sinal_id: str) -> None:
+        self.db["sinais"] = [s for s in self.db["sinais"] if s["id"] != sinal_id]
+
+    # ---------- água ----------
+    def agua_do_dia(self, dia: date) -> int:
+        return self.db["agua"].get(dia.isoformat(), 0)
+
+    def somar_agua(self, dia: date, delta: int) -> int:
+        total = min(max(self.agua_do_dia(dia) + delta, 0), 40)
+        self.db["agua"][dia.isoformat()] = total
+        return total
+
+    # ---------- consultas e exames ----------
+    def listar_consultas(self, desde: date) -> list[dict]:
+        ini = desde.isoformat()
+        itens = [dict(c) for c in self.db["consultas"] if c["data"] >= ini]
+        return sorted(itens, key=lambda c: (c["data"], c.get("hora") or "99:99"))
+
+    def salvar_consulta(self, consulta_id: str | None, dados: dict) -> None:
+        dados = _serial(dados)
+        if consulta_id:
+            for c in self.db["consultas"]:
+                if c["id"] == consulta_id:
+                    c.update(dados)
+        else:
+            self.db["consultas"].append({"id": str(uuid.uuid4()), **dados})
+
+    def excluir_consulta(self, consulta_id: str) -> None:
+        self.db["consultas"] = [c for c in self.db["consultas"] if c["id"] != consulta_id]
+
+    # ---------- manutenção ----------
+    def apagar_tudo(self) -> None:
+        self.db.clear()
+        self._preparar()
+
+
+def _serial(dados: dict) -> dict:
+    return {k: (v.isoformat() if isinstance(v, (date, datetime)) else v) for k, v in dados.items()}

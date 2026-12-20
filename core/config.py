@@ -16,23 +16,24 @@ FUSO = ZoneInfo(segredo("FUSO_HORARIO", "America/Sao_Paulo"))
 
 # Paletas de cores (variáveis CSS). "contraste" é pensada para baixa visão.
 PALETAS = {
-    "petroleo": {
-        "p": "#0E5E6F", "ps": "#E2EFF1", "ok": "#0B7A57", "oks": "#DCF2E8", "bg": "#F3F6F7",
-        "card": "#FFFFFF", "ink": "#13232B", "mu": "#465760", "line": "#D6DEE2",
-        "wa": "#7A5000", "was": "#FFF0C7", "bad": "#B42318", "bads": "#FDE3DF",
-        "amber": "#E3A21A", "bw": "1px", "sh": "0 2px 12px rgba(14,40,50,.08)",
+    "petroleo": {  # Design system DoseCerta 2.0
+        "p": "#115E69", "ps": "#E4F0F1", "ok": "#12805C", "oks": "#E0F2EB", "bg": "#F5F8F8",
+        "card": "#FFFFFF", "ink": "#172B32", "mu": "#5F717A", "line": "#E2E9EB",
+        "wa": "#8A5A00", "was": "#FBEFD8", "bad": "#C94C4C", "bads": "#FBE8E8",
+        "amber": "#D99A32", "bw": "1px", "sh": "0 1px 2px rgba(23,43,50,.04),0 8px 24px rgba(23,43,50,.06)",
+        "grad": "linear-gradient(135deg,#115E69 0%,#0F6F6A 55%,#12805C 100%)",
     },
     "contraste": {
         "p": "#00356B", "ps": "#DCE8F5", "ok": "#00653A", "oks": "#D2EFDF", "bg": "#FFFFFF",
         "card": "#FFFFFF", "ink": "#000000", "mu": "#26323A", "line": "#56656E",
         "wa": "#5C3B00", "was": "#FFE48F", "bad": "#8E1616", "bads": "#F9D4D4",
-        "amber": "#C98A00", "bw": "2px", "sh": "none",
+        "amber": "#C98A00", "bw": "2px", "sh": "none", "grad": "#00356B",
     },
 }
 NOMES_PALETA = {"petroleo": "Padrão", "contraste": "Alto contraste"}
 
 # Tamanho base do texto em px (todo o app escala a partir dele)
-TAMANHOS_FONTE = {"padrao": 18, "grande": 22}
+TAMANHOS_FONTE = {"padrao": 17, "grande": 21}
 NOMES_FONTE = {"padrao": "Padrão", "grande": "Extra grande"}
 
 UNIDADES = ["comprimido", "cápsula", "dose", "aplicação"]

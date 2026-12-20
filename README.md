@@ -32,9 +32,11 @@ dosecerta/
 │   ├── 16_alertas.sql          # resumo diário de alertas para cuidadores no Telegram
 │   ├── 17_sintomas.sql         # diário de sintomas e efeitos adversos
 │   ├── 18_calendario.sql       # frequências (alternados, semanal, mensal, ciclos…) e vacinas
-│   └── 19_injecoes.sql         # injeções: locais de aplicação, lado e rodízio
+│   ├── 19_injecoes.sql         # injeções: locais de aplicação, lado e rodízio
+│   └── 20_seguranca_medicamentos.sql # alergias, princípio ativo, bulas guardadas e sinais conferidos
 ├── core/                       # base do sistema
 │   ├── config.py               # constantes, paletas, metas, regras de alerta
+│   ├── farmacos.py             # nomes das substâncias (português → inglês das bulas) e grupos de alergia
 │   ├── tempo.py                # datas e horas no fuso do paciente
 │   └── modelos.py              # Perfil, Medicamento, Dose, SinalVital
 ├── data/                       # acesso a dados (camada de repositório)
@@ -49,6 +51,8 @@ dosecerta/
 │   ├── indicadores.py          # Inteligência de Adesão e painel (remédios, horários, faltas, quem registrou)
 │   ├── calendario.py           # o que acontece em cada dia (doses, consultas, reposição, medições)
 │   ├── injecoes.py             # aplicações de injetáveis: locais, lado e aviso de rodízio
+│   ├── seguranca.py            # verificador: duplicidade, princípio ativo repetido, alergias, interações em bula
+│   ├── bulas.py                # consulta às bulas oficiais da FDA (openFDA), com cópia guardada por 60 dias
 │   ├── sintomas.py             # diário de sintomas, lado a lado com remédios e doses (sem relação de causa)
 │   ├── alertas_inteligentes.py # alertas informativos da tela Hoje (pendentes, atrasos recorrentes, estoque, pressão)
 │   ├── historico.py            # histórico de alterações no tratamento (o que mudou, motivo, quem)
@@ -86,7 +90,7 @@ Regra das camadas: `views` → `services` → `core`; só `data` conversa com o 
 ## 1. Supabase (banco)
 
 1. Crie um projeto em supabase.com.
-2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql`, `04_contas.sql`, `05_telegram.sql`, `06_prazo.sql`, `07_senha.sql`, `08_sessoes.sql`, `09_comandos.sql`, `10_compartilhar.sql`, `11_consultas.sql`, `12_agua.sql`, `13_rastreio.sql`, `14_recusas_sinais.sql`, `15_alteracoes.sql`, `16_alertas.sql`, `17_sintomas.sql`, `18_calendario.sql` e `19_injecoes.sql` (se rodar de novo um arquivo antigo, rode depois os que vêm depois dele que o refazem: 05 → 09, 11, 12, 14; 09 → 11, 12, 14; 11 → 12; 04 → 13, 14; 13 → 14; 05, 09, 11, 14 ou 16 → 18; e 01 ou 05 → 19).
+2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql`, `04_contas.sql`, `05_telegram.sql`, `06_prazo.sql`, `07_senha.sql`, `08_sessoes.sql`, `09_comandos.sql`, `10_compartilhar.sql`, `11_consultas.sql`, `12_agua.sql`, `13_rastreio.sql`, `14_recusas_sinais.sql`, `15_alteracoes.sql`, `16_alertas.sql`, `17_sintomas.sql`, `18_calendario.sql`, `19_injecoes.sql` e `20_seguranca_medicamentos.sql` (se rodar de novo um arquivo antigo, rode depois os que vêm depois dele que o refazem: 05 → 09, 11, 12, 14; 09 → 11, 12, 14; 11 → 12; 04 → 13, 14; 13 → 14; 05, 09, 11, 14 ou 16 → 18; e 01 ou 05 → 19).
 3. **Project Settings › API**: copie a **Project URL** e a chave **service_role** (ou a *secret key* `sb_secret_...`).
    Essa chave dá acesso total: ela fica só nos Secrets do Streamlit, nunca no GitHub.
 
@@ -145,9 +149,11 @@ Para usar o Supabase local, copie `.streamlit/secrets.toml.example` para `.strea
 - Cada conta (e-mail e senha) tem seus próprios remédios e dados. Os dados criados antes do login ficam com a primeira conta.
 - "Esqueci minha senha": o código de 6 números chega pelo Telegram conectado à conta (vale 15 minutos, 5 tentativas).
   Sem Telegram, o responsável gera um código no SQL Editor: `select public.liberar_nova_senha('email@da.pessoa');` (vale 24 horas).
+- Verificador de segurança: só sinaliza pontos para o médico ou farmacêutico conferir; não decide que uma combinação é proibida.
+  As interações vêm das bulas oficiais da FDA (openFDA, EUA, em inglês): remédios não vendidos nos EUA (ex.: dipirona) ficam sem essa conferência,
+  e a ausência de sinal não garante ausência de interação. Só o nome da substância é enviado à openFDA.
 - Leitura de receita: a IA preenche o formulário e a pessoa confere antes de salvar. Cada leitura é cobrada na conta da Anthropic; a foto não fica guardada no app.
 - No plano gratuito, o Supabase pode pausar um projeto que fica muitos dias sem uso; aí os lembretes do Telegram param até ele ser reativado no painel.
-- Ao atualizar a página (F5) ou fechar o navegador, é preciso entrar de novo.
+- Ao atualizar a página (F5) ou fechar o navegador, é preciso entrar de novo, a não ser que a opção "Continuar conectado" tenha sido marcada no login (vale 30 dias naquele aparelho).
 - Lembretes e alarme tocam com o app aberto; o Streamlit não envia notificação com o app fechado.
 - O aviso ao cuidador abre o WhatsApp com a mensagem pronta; o envio é manual.
-- "Escanear receita" guarda a foto só como referência; a leitura automática não existe ainda.

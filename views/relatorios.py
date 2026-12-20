@@ -1,16 +1,16 @@
 """Tela Relatórios: adesão, sinais vitais e PDF para o médico."""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import altair as alt
 import pandas as pd
 import streamlit as st
 
-from core.config import DIAS_RELATORIO, META_FREQUENCIA, META_GLICEMIA, META_PRESSAO
+from core.config import FUSO, DIAS_RELATORIO, META_FREQUENCIA, META_GLICEMIA, META_PRESSAO
 from core.modelos import Consulta, Medicamento, Perfil, SinalVital
 from core.tempo import agora, hoje, quando
-from services import indicadores
+from services import historico, indicadores
 from services.adesao import autores_das_doses, calcular
 from services.compartilhar import nome_exibicao
 from services.agenda import carregar_recusas, mapa_tomadas
@@ -105,7 +105,8 @@ def render(repo, perfil: Perfil) -> None:
     with st.container(key="card_pdf"):
         st.subheader("Relatório para o médico")
         st.caption(f"PDF dos últimos {n} dias, em 6 partes: identificação, resumo e indicadores de adesão, "
-                   "medicamentos, sinais vitais, ocorrências (recusas e quem registrou cada dose) e espaço para a consulta. "
+                   "medicamentos (com o histórico de alterações), sinais vitais, ocorrências (recusas e quem registrou "
+                   "cada dose) e espaço para a consulta. "
                    "Traz só os dados registrados, sem interpretação médica.")
         anotacoes = st.text_area("Observações do paciente ou do cuidador (opcional)", key="anotacoes_pdf",
                                  max_chars=1200, placeholder="Ex.: tontura pela manhã em 3 dias; esqueceu a dose da "
@@ -117,8 +118,13 @@ def render(repo, perfil: Perfil) -> None:
         st.download_button("Gerar PDF para o Médico", type="primary", width="stretch", icon=":material/picture_as_pdf:",
                            data=gerar_pdf(perfil, meds, adesao, sinais, periodo, anotacoes or "",
                                           perguntas=perguntas or "", responsaveis=responsaveis,
-                                          nomes_autores=nomes, proxima=_proxima_consulta(repo)),
+                                          nomes_autores=nomes, proxima=_proxima_consulta(repo),
+                                          alteracoes=historico.listar(repo, desde=_inicio_dt(periodo.inicio))),
                            mime="application/pdf", file_name=f"DoseCerta_relatorio_{dia.isoformat()}.pdf", key="pdf")
+
+
+def _inicio_dt(dia):
+    return datetime.combine(dia, datetime.min.time(), FUSO)
 
 
 def _pessoas(repo) -> tuple[dict[str, str], list[str]]:

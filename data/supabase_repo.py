@@ -185,6 +185,21 @@ class SupabaseRepo:
                                               **_serial(l), "usuario_id": self.uid} for l in linhas],
                                                  on_conflict="medicamento_id,data,horario").execute()
 
+    # ---------- alterações no tratamento ----------
+    def registrar_alteracao(self, med_id: str, nome: str, tipo: str, mudancas: str, motivo: str = "") -> None:
+        self._t("alteracoes_tratamento").insert({
+            "usuario_id": self.uid, "medicamento_id": med_id, "medicamento": nome, "tipo": tipo, "mudancas": mudancas, "motivo": motivo,
+            "registrado_em": agora().isoformat(), "registrado_por": self.autor or self.uid, "registrado_via": "app",
+        }).execute()
+
+    def listar_alteracoes(self, desde: datetime | None = None, med_id: str | None = None) -> list[dict]:
+        q = self._t("alteracoes_tratamento").select("*").eq("usuario_id", self.uid)
+        if desde:
+            q = q.gte("registrado_em", desde.isoformat())
+        if med_id:
+            q = q.eq("medicamento_id", med_id)
+        return q.order("registrado_em", desc=True).limit(300).execute().data
+
     # ---------- recusas (a pessoa avisou que não vai tomar a dose) ----------
     def recusas_no_periodo(self, inicio: date, fim: date) -> list[dict]:
         return (self._t("doses_recusadas").select("*").eq("usuario_id", self.uid)

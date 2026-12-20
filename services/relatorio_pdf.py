@@ -48,7 +48,7 @@ def _t(texto) -> str:
     """As fontes padrão do PDF aceitam Latin-1 (acentos ok); troca o resto."""
     s = (str(texto).replace("—", "-").replace("–", "-").replace("·", "-").replace("’", "'")
          .replace("≥", ">=").replace("≤", "<=").replace("•", "-").replace("“", '"').replace("”", '"')
-         .replace("‘", "'").replace("…", "...").replace("±", "+/-"))
+         .replace("‘", "'").replace("…", "...").replace("±", "+/-").replace("→", "->"))
     return s.encode("latin-1", "ignore").decode("latin-1").strip() if s.strip() else s
 
 
@@ -87,7 +87,7 @@ def _diferenca(minutos: int) -> str:
 def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: list[SinalVital],
               periodo: Periodo | None = None, anotacoes: str = "", *, perguntas: str = "",
               responsaveis: list[str] | None = None, nomes_autores: dict[str, str] | None = None,
-              proxima: Consulta | None = None) -> bytes:
+              proxima: Consulta | None = None, alteracoes: list | None = None) -> bytes:
     """anotacoes = observações do paciente e cuidador (seção 5); perguntas = questões para o médico (seção 6)."""
     hoje_ = agora().date()
     periodo = periodo or Periodo(hoje_, hoje_, len(adesao.dias))
@@ -280,6 +280,24 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
         if not meds:
             t.row(["Nenhum medicamento cadastrado", "", "", "", "", ""])
 
+    alteracoes = alteracoes or []
+    titulo("Alterações no tratamento", nivel=2, espaco=_alto_tabela(min(len(alteracoes), 5), 9),
+           sub="Inícios, mudanças (dosagem, quantidade, horários, instrução, duração) e exclusões feitas no app "
+               "durante o período, com o motivo informado.")
+    if not alteracoes:
+        vazio("Nenhuma alteração registrada no período.")
+    else:
+        with pdf.table(col_widths=(17, 24, 12, 40, 27, 22), line_height=4.6, text_align="LEFT", padding=1,
+                       **tabela) as t:
+            fonte(8.3)
+            t.row(["Data", "Medicamento", "Tipo", "O que mudou", "Motivo", "Registrado por"])
+            for a in alteracoes[:40]:
+                t.row([a.registrado_em.strftime("%d/%m/%Y %H:%M"), _t(a.medicamento), _t(a.nome_tipo),
+                       _t(a.mudancas), _t(a.motivo or "-"),
+                       _t(ind_mod.rotulo_autor(a.registrado_por, a.registrado_via, nomes))])
+        if len(alteracoes) > 40:
+            texto(f"As 40 mais recentes de {len(alteracoes)}.", 8, "", SUAVE, 4)
+
     # ---------- 4. sinais vitais ----------
     titulo("4. Sinais vitais", espaco=100,
            sub=f"Medidas registradas no período. Referências gerais usadas no app (não substituem a meta "
@@ -352,8 +370,14 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
             ("Recusadas", str(ind.recusadas), "não tomadas, com motivo informado"),
             ("Sem registro", str(ind.sem_registro), "nenhuma marcação na dose"),
         ], alto=21)
+        extras = []
         if ind.dias_sem_registro:
-            texto(f"Dias sem nenhum registro de dose: {ind.dias_sem_registro}.", 8.5, "", SUAVE, 4.3)
+            extras.append(f"Dias sem nenhum registro de dose: {ind.dias_sem_registro}.")
+        mudancas_n = sum(a.tipo == "alteracao" for a in alteracoes)
+        if mudancas_n:
+            extras.append(f"Alterações informadas no tratamento: {mudancas_n} (detalhes na seção 3).")
+        if extras:
+            texto(" ".join(extras), 8.5, "", SUAVE, 4.3)
 
         titulo("Recusas informadas", nivel=2, espaco=_alto_tabela(min(len(recusas), 6)),
                sub=f"As {MAX_OCORRENCIAS} mais recentes de {len(recusas)}." if len(recusas) > MAX_OCORRENCIAS else "")

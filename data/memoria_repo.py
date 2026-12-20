@@ -32,6 +32,7 @@ class MemoriaRepo:
         self.db.setdefault("consultas", [])
         self.db.setdefault("agua", {})
         self.db.setdefault("recusas", [])
+        self.db.setdefault("alteracoes", [])
 
     # ---------- contas ----------
     def buscar_usuario(self, email: str) -> dict | None:
@@ -200,6 +201,17 @@ class MemoriaRepo:
             l = {"registrado_por": self.autor, "registrado_via": "app", **_serial(l)}
             if not self._achar(l["medicamento_id"], para_data(l["data"]), l["horario"]):
                 self.db["doses"].append(l)
+
+    # ---------- alterações no tratamento ----------
+    def registrar_alteracao(self, med_id: str, nome: str, tipo: str, mudancas: str, motivo: str = "") -> None:
+        self.db["alteracoes"].append({"id": str(uuid.uuid4()), "medicamento_id": med_id, "medicamento": nome, "tipo": tipo,
+                                      "mudancas": mudancas, "motivo": motivo, "registrado_em": agora().isoformat(),
+                                      "registrado_por": self.autor, "registrado_via": "app"})
+
+    def listar_alteracoes(self, desde: datetime | None = None, med_id: str | None = None) -> list[dict]:
+        return [dict(a) for a in self.db["alteracoes"]
+                if (not desde or para_datetime(a["registrado_em"]) >= desde)
+                and (not med_id or a["medicamento_id"] == med_id)]
 
     # ---------- recusas ----------
     def recusas_no_periodo(self, inicio: date, fim: date) -> list[dict]:

@@ -9,7 +9,7 @@ import streamlit as st
 from core.config import HORARIOS_PADRAO, INSTRUCOES, MOTIVOS_RECUSA, UNIDADES
 from core.modelos import TIPOS_CONSULTA, Consulta, Dose, Medicamento, Perfil
 from core.tempo import hoje
-from services import leitor_receita, tratamentos
+from services import historico, leitor_receita, tratamentos
 
 
 def _hora(txt: str) -> time:
@@ -18,7 +18,7 @@ def _hora(txt: str) -> time:
 
 
 def _formulario_medicamento(repo, med: Medicamento | None, prefixo: str | None = None,
-                            ao_salvar=None) -> None:
+                            ao_salvar=None, motivo_inicio: str = "") -> None:
     """med com id = editar; sem id = novo já preenchido (ex.: lido da receita); None = novo vazio."""
     editando = bool(med and med.id)
     p = prefixo or f"f_{med.id if editando else 'novo'}_"
@@ -57,6 +57,13 @@ def _formulario_medicamento(repo, med: Medicamento | None, prefixo: str | None =
     estoque = c3.number_input("Tenho em casa", 0, 9999, value=med.estoque if med else 30, key=p + "est")
     caixa = c4.number_input("Vêm na caixa", 1, 9999, value=med.caixa if med else 30, key=p + "cx")
 
+    motivo = ""
+    if editando:
+        motivo = st.text_input("Motivo da mudança (opcional)", key=p + "motivo", max_chars=300,
+                               placeholder="Ex.: o médico aumentou a dose na consulta de hoje",
+                               help="Se você mudar a dose, os horários ou a duração, a mudança fica no histórico "
+                                    "e aparece no relatório para o médico.")
+
     if st.button("Salvar remédio", type="primary", width="stretch", icon=":material/save:", key=p + "salvar"):
         if not nome.strip():
             st.error("Digite o nome do remédio.")
@@ -67,8 +74,13 @@ def _formulario_medicamento(repo, med: Medicamento | None, prefixo: str | None =
         if editando:
             repo.atualizar_medicamento(med.id, dados)
             st.session_state["_aviso"] = f"{dados['nome']} atualizado"
+            if mudou := historico.mudancas(med, dados):
+                historico.registrar(repo, med.id, f"{dados['nome']} {dados['dose']}".strip(), "alteracao",
+                                   "\n".join(mudou), motivo)
         else:
-            repo.criar_medicamento({**dados, "desde": hoje()})
+            novo = repo.criar_medicamento({**dados, "desde": hoje()})
+            historico.registrar(repo, str(novo["id"]), f"{dados['nome']} {dados['dose']}".strip(), "inicio",
+                               historico.resumo_inicio(dados), motivo_inicio)
             st.session_state["_aviso"] = f"{dados['nome']} adicionado à rotina"
         if ao_salvar and ao_salvar():  # ainda há remédios da receita: a janela continua aberta
             st.toast(st.session_state.pop("_aviso"), icon=":material/check_circle:")
@@ -174,11 +186,21 @@ def novo_medicamento(repo) -> None:
 @st.dialog("Editar remédio")
 def editar_medicamento(repo, med: Medicamento) -> None:
     _formulario_medicamento(repo, med)
+    alteracoes = historico.listar(repo, med_id=med.id)
+    if alteracoes:
+        with st.expander(f"Histórico de alterações ({len(alteracoes)})"):
+            for a in alteracoes:
+                st.markdown(f"**{a.registrado_em:%d/%m/%Y %H:%M} · {a.nome_tipo}**  \n"
+                            + a.mudancas.replace("\n", "  \n")
+                            + (f"  \n*Motivo: {a.motivo}*" if a.motivo else ""))
     st.divider()
     with st.container(key="perigo_excluir"):
         if st.toggle(f"Quero excluir {med.nome}", key=f"conf_exc_{med.id}"):
+            motivo = st.text_input("Motivo (opcional)", key=f"exc_motivo_{med.id}", max_chars=300,
+                                   placeholder="Ex.: o médico suspendeu")
             if st.button("Excluir remédio", icon=":material/delete:", width="stretch", key=f"exc_{med.id}"):
                 repo.excluir_medicamento(med.id)
+                historico.registrar(repo, med.id, med.nome_completo, "exclusao", "Remédio retirado da rotina", motivo)
                 st.session_state["_aviso"] = f"{med.nome} excluído"
                 st.rerun()
 
@@ -187,7 +209,8 @@ def editar_medicamento(repo, med: Medicamento) -> None:
 def repetir_tratamento(repo, med: Medicamento) -> None:
     st.caption(f"Confira as informações. O novo tratamento de {med.nome} começa hoje. "
                "\"Tenho em casa\" já vem com o que sobrou da última vez.")
-    _formulario_medicamento(repo, tratamentos.modelo_repeticao(med, hoje()), prefixo=f"f_rep_{med.id}_")
+    _formulario_medicamento(repo, tratamentos.modelo_repeticao(med, hoje()), prefixo=f"f_rep_{med.id}_",
+                            motivo_inicio="Repetição de um tratamento já concluído")
 
 
 def _form_consulta(repo, c: Consulta | None) -> None:

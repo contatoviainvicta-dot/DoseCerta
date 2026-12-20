@@ -60,5 +60,11 @@ def carregar_exemplo(repo, nome: str = "") -> None:
             repo.criar_sinal("peso", peso, None, em(dias, "07:30"))
     except Exception:
         pass
+    try:  # histórico de alterações precisa do arquivo database/15_alteracoes.sql
+        repo.registrar_alteracao(next(m["id"] for m in meds if m["nome"] == "Metformina"), "Metformina 850mg",
+                                 "alteracao", "Horários: 08:00, 19:30 → 08:00, 13:00, 19:30",
+                                 "Orientação do endocrinologista")
+    except Exception:
+        pass
     repo.salvar_perfil(nome=nome or "Helena", iniciado_em=inicio, cuidador_nome="Mariana Souza",
                        cuidador_relacao="Filha", cuidador_telefone="")

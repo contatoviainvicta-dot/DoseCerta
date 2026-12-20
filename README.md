@@ -27,7 +27,8 @@ dosecerta/
 │   ├── 11_consultas.sql        # consultas e exames com aviso no Telegram (véspera e no dia)
 │   ├── 12_agua.sql             # água: contador de copos e lembrete pelo Telegram (/agua)
 │   ├── 13_rastreio.sql         # quem registrou cada dose e medida (paciente, cuidador, Telegram)
-│   └── 14_recusas_sinais.sql   # recusas de dose (com motivo), frequência cardíaca e peso
+│   ├── 14_recusas_sinais.sql   # recusas de dose (com motivo), frequência cardíaca e peso
+│   └── 15_alteracoes.sql       # histórico de alterações no tratamento
 ├── core/                       # base do sistema
 │   ├── config.py               # constantes, paletas, metas, regras de alerta
 │   ├── tempo.py                # datas e horas no fuso do paciente
@@ -42,6 +43,7 @@ dosecerta/
 │   ├── estoque.py              # dias restantes e nível de alerta
 │   ├── adesao.py               # adesão do período (dose a dose, com quem registrou)
 │   ├── indicadores.py          # Inteligência de Adesão: adesão, pontualidade e continuidade
+│   ├── historico.py            # histórico de alterações no tratamento (o que mudou, motivo, quem)
 │   ├── alertas.py              # links de WhatsApp e som do alarme
 │   ├── autenticacao.py         # criar conta, entrar, senha com hash (scrypt)
 │   ├── telegram_envio.py       # envia mensagem pelo robô direto do app (código de recuperação)
@@ -75,7 +77,7 @@ Regra das camadas: `views` → `services` → `core`; só `data` conversa com o 
 ## 1. Supabase (banco)
 
 1. Crie um projeto em supabase.com.
-2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql`, `04_contas.sql`, `05_telegram.sql`, `06_prazo.sql`, `07_senha.sql`, `08_sessoes.sql`, `09_comandos.sql`, `10_compartilhar.sql`, `11_consultas.sql`, `12_agua.sql`, `13_rastreio.sql` e `14_recusas_sinais.sql` (se rodar de novo um arquivo antigo, rode depois os que vêm depois dele que o refazem: 05 → 09, 11, 12, 14; 09 → 11, 12, 14; 11 → 12; 04 → 13, 14; 13 → 14).
+2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql`, `04_contas.sql`, `05_telegram.sql`, `06_prazo.sql`, `07_senha.sql`, `08_sessoes.sql`, `09_comandos.sql`, `10_compartilhar.sql`, `11_consultas.sql`, `12_agua.sql`, `13_rastreio.sql`, `14_recusas_sinais.sql` e `15_alteracoes.sql` (se rodar de novo um arquivo antigo, rode depois os que vêm depois dele que o refazem: 05 → 09, 11, 12, 14; 09 → 11, 12, 14; 11 → 12; 04 → 13, 14; 13 → 14).
 3. **Project Settings › API**: copie a **Project URL** e a chave **service_role** (ou a *secret key* `sb_secret_...`).
    Essa chave dá acesso total: ela fica só nos Secrets do Streamlit, nunca no GitHub.
 

@@ -116,3 +116,7 @@ def carregar_exemplo(repo, nome: str = "") -> None:
         pass
     repo.salvar_perfil(nome=nome or "Helena", iniciado_em=inicio, cuidador_nome="Mariana Souza",
                        cuidador_relacao="Filha", cuidador_telefone="")
+    try:  # alergias precisam do arquivo database/20_seguranca_medicamentos.sql
+        repo.salvar_perfil(alergias=["Penicilina"])
+    except Exception:
+        pass

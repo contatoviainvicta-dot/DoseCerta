@@ -82,6 +82,9 @@ def mudancas(antes: Medicamento, dados: dict) -> list[str]:
         saida.append(f"Nome: {antes.nome} → {dados['nome']}")
     if (dados.get("dose") or "") != (antes.dose or ""):
         saida.append(f"Dosagem: {antes.dose or 'sem dosagem'} → {dados.get('dose') or 'sem dosagem'}")
+    if "principio_ativo" in dados and (dados.get("principio_ativo") or "") != (antes.principio_ativo or ""):
+        saida.append(f"Princípio ativo: {antes.principio_ativo or 'não informado'} → "
+                     f"{dados.get('principio_ativo') or 'não informado'}")
     novo_qtd, nova_un = int(dados.get("qtd_por_dose", antes.qtd_por_dose)), dados.get("unidade", antes.unidade)
     if (novo_qtd, nova_un) != (antes.qtd_por_dose, antes.unidade):
         saida.append(f"Quantidade por vez: {antes.por_dose} → {_posologia(novo_qtd, nova_un)}")

@@ -109,8 +109,20 @@ def rodizio(meds: list[Medicamento], aplicacoes: list, agora_) -> list[Alerta]:
     return alertas
 
 
+def seguranca(pendentes: list) -> Alerta | None:
+    """Sinais do verificador de segurança ainda não conferidos com um profissional."""
+    if not pendentes:
+        return None
+    n = len(pendentes)
+    nomes = list(dict.fromkeys(m for s in pendentes for m in s.meds))
+    return Alerta("seguranca", "1 ponto para conferir com o profissional" if n == 1
+                  else f"{n} pontos para conferir com o profissional",
+                  f"Envolve: {', '.join(nomes[:4])}{'…' if len(nomes) > 4 else ''}. "
+                  "Veja em Estoque › Segurança dos medicamentos.")
+
+
 def calcular(doses: list[Dose], registros: list[Registro], meds: list[Medicamento], sinais: list[SinalVital],
-             hoje_: date, agora_, aplicacoes: list | None = None) -> list[Alerta]:
+             hoje_: date, agora_, aplicacoes: list | None = None, conferir: list | None = None) -> list[Alerta]:
     alertas = [doses_pendentes(doses), *atrasos_recorrentes(registros, hoje_), *termino(meds, hoje_),
-               pressao_fora(sinais, agora_), *rodizio(meds, aplicacoes or [], agora_)]
+               pressao_fora(sinais, agora_), *rodizio(meds, aplicacoes or [], agora_), seguranca(conferir or [])]
     return [a for a in alertas if a]

@@ -25,6 +25,8 @@ _INSTRUCOES = """Você lê receitas médicas brasileiras (foto ou PDF) para um a
 
 Extraia cada medicamento de uso pela boca ou de aplicação regular que aparece na receita:
 - nome: nome do remédio como escrito (comercial ou genérico), sem a dosagem.
+- principio_ativo: a substância (princípio ativo) só se estiver escrita na receita, ex.: "losartana potássica"
+  ou "losartana + hidroclorotiazida". Não deduza a partir do nome comercial: se não estiver escrita, deixe vazio.
 - dose: concentração, ex.: "50mg", "500mg", "20mg/ml". Vazio se não houver.
 - unidade: "comprimido", "cápsula" ou "dose" (use "dose" para gotas, xarope, injeção, inalação, sachê etc.).
 - qtd_por_dose: quantas unidades por vez (1 a 10). Use 1 se não estiver claro.
@@ -53,6 +55,7 @@ _ESQUEMA = {
                 "type": "object",
                 "properties": {
                     "nome": {"type": "string"},
+                    "principio_ativo": {"type": "string"},
                     "dose": {"type": "string"},
                     "unidade": {"type": "string", "enum": UNIDADES},
                     "qtd_por_dose": {"type": "integer"},
@@ -61,7 +64,7 @@ _ESQUEMA = {
                     "duracao": {"type": "string"},
                     "incerto": {"type": "boolean"},
                 },
-                "required": ["nome", "dose", "unidade", "qtd_por_dose", "horarios", "instrucao", "duracao", "incerto"],
+                "required": ["nome", "principio_ativo", "dose", "unidade", "qtd_por_dose", "horarios", "instrucao", "duracao", "incerto"],
                 "additionalProperties": False,
             },
         },
@@ -85,6 +88,7 @@ class RemedioLido:
     instrucao: str = ""
     duracao: str = ""
     incerto: bool = False
+    principio_ativo: str = ""
 
 
 @dataclass
@@ -129,7 +133,8 @@ def _limpar(m: dict) -> RemedioLido | None:
         qtd = 1
     return RemedioLido(nome=nome[:80], dose=str(m.get("dose", "")).strip()[:30], unidade=unidade, qtd_por_dose=qtd,
                        horarios=horarios, instrucao=str(m.get("instrucao", "")).strip()[:80],
-                       duracao=str(m.get("duracao", "")).strip()[:40], incerto=bool(m.get("incerto")))
+                       duracao=str(m.get("duracao", "")).strip()[:40], incerto=bool(m.get("incerto")),
+                       principio_ativo=str(m.get("principio_ativo", "")).strip()[:120])
 
 
 def ler_receita(dados: bytes, tipo: str) -> Leitura:

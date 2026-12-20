@@ -18,7 +18,7 @@ from fpdf.fonts import FontFace
 
 from core.config import FUSO as FUSO_PDF, META_FREQUENCIA, META_GLICEMIA, META_PRESSAO
 from core.modelos import Consulta, Medicamento, Perfil, SinalVital
-from core.tempo import agora
+from core.tempo import agora, para_datetime
 from services import indicadores as ind_mod
 from services.adesao import Adesao
 from services.sinais import resumir
@@ -88,7 +88,7 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
               periodo: Periodo | None = None, anotacoes: str = "", *, perguntas: str = "",
               responsaveis: list[str] | None = None, nomes_autores: dict[str, str] | None = None,
               proxima: Consulta | None = None, alteracoes: list | None = None, modo: str = "completo",
-              sintomas: list | None = None, aplicacoes: list | None = None) -> bytes:
+              sintomas: list | None = None, aplicacoes: list | None = None, conferencia=None) -> bytes:
     """anotacoes = observações do paciente e cuidador (seção 5); perguntas = questões para o médico (seção 6).
 
     modo="painel" gera só o painel de inteligência: identificação, indicadores, comparação entre
@@ -194,6 +194,7 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
         monitorados = "nenhum dia completo ainda"
     linhas_id = [
         ("Paciente", perfil.nome or "-"),
+        ("Alergias informadas", ", ".join(perfil.alergias) or "Nenhuma informada no app"),
         ("Responsável pelo acompanhamento", "\n".join(dict.fromkeys(resp)) or "Não informado"),
         ("Período analisado", f"{_fmt(periodo.inicio)} a {_fmt(periodo.fim)} (últimos {periodo.dias} dias, "
                               f"até o dia anterior à geração)"),
@@ -310,6 +311,8 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
             texto(f"As 40 mais recentes de {len(alteracoes)}.", 8, "", SUAVE, 4)
 
     _secao_aplicacoes(pdf, meds, aplicacoes or [], nomes, titulo, vazio, texto, fonte, tabela)
+    if conferencia is not None:
+        _secao_conferencia(pdf, conferencia, titulo, vazio, texto, fonte, tabela)
 
     # ---------- 4. sinais vitais ----------
     titulo("4. Sinais vitais", espaco=100,
@@ -518,6 +521,45 @@ def _secao_aplicacoes(pdf, meds, aplicacoes, nomes, titulo, vazio, texto, fonte,
         notas.append("* Mesmo local e lado antes do intervalo cadastrado.")
     if len(lista) > 40:
         notas.append(f"As 40 mais recentes de {len(lista)}.")
+    if notas:
+        texto(" ".join(notas), 8, "", SUAVE, 4)
+
+
+def _secao_conferencia(pdf, res, titulo, vazio, texto, fonte, tabela) -> None:
+    """Verificador de segurança: pontos para o profissional conferir (não é conclusão do app)."""
+    from services.bulas import AVISO_FONTE, FONTE
+    titulo("Pontos para conferência profissional", nivel=2, espaco=_alto_tabela(min(len(res.sinais), 5), 10, 30),
+           sub="Sinais automáticos do app sobre os medicamentos em uso: duplicidade, mesmo princípio ativo, "
+               f"alergia informada, mesmo grupo farmacológico e menções de interação em bula ({FONTE}). "
+               "Não indicam que uma combinação seja proibida; servem para conferência do profissional. "
+               "A ausência de sinal não garante ausência de interação. " + AVISO_FONTE)
+    if not res.sinais:
+        vazio("Nenhum ponto encontrado nos medicamentos com princípio ativo informado.")
+    else:
+        with pdf.table(col_widths=(18, 24, 58, 20), line_height=4.4, text_align="LEFT", padding=1, **tabela) as t:
+            fonte(8.2)
+            t.row(["Tipo", "Medicamentos", "O que foi encontrado", _t("Situação")])
+            for sinal in res.sinais:
+                detalhe = sinal.curto
+                if sinal.trechos:
+                    tr = sinal.trechos[0]
+                    citacao = tr.texto if len(tr.texto) <= 260 else tr.texto[:257] + "..."
+                    detalhe += f"\nFonte: {tr.fonte}: \"{citacao}\""
+                if sinal.conferido:
+                    quando = para_datetime(sinal.conferido["conferido_em"])
+                    obs = sinal.conferido.get("observacao") or ""
+                    situacao = f"Conferido em {quando:%d/%m/%Y}" + (f": {obs}" if obs else "")
+                else:
+                    situacao = "A conferir"
+                t.row([_t(sinal.titulo), _t("\n".join(sinal.meds)), _t(detalhe), _t(situacao)])
+    notas = []
+    if res.sem_principio:
+        notas.append("Sem princípio ativo informado (não conferidos): "
+                     + ", ".join(m.nome_completo for m in res.sem_principio) + ".")
+    if res.sem_bula:
+        notas.append("Sem bula na base da FDA (interações não conferidas): " + ", ".join(res.sem_bula) + ".")
+    if res.falhas:
+        notas.append("Base de bulas indisponível no momento para: " + ", ".join(res.falhas) + ".")
     if notas:
         texto(" ".join(notas), 8, "", SUAVE, 4)
 

@@ -42,6 +42,13 @@ def e(texto) -> str:
     return escape(str(texto or ""))
 
 
+def marca(legenda: str = "") -> None:
+    """Barra com o logotipo no topo das telas: a "moldura" do app."""
+    tg = f'<span class="tg">{e(legenda)}</span>' if legenda else ""
+    html(f'<div class="dc dc-marca"><span class="lg">{svg("pilula", 20, 2.4)}</span>'
+         f'<div><div class="nm">Dose<span>Certa</span></div>{tg}</div></div>')
+
+
 def secao(titulo: str, extra: str = "") -> None:
     """Título de seção dentro de uma tela, com texto auxiliar à direita."""
     html(f'<div class="dc dc-secao"><h2>{e(titulo)}</h2><span>{e(extra)}</span></div>')

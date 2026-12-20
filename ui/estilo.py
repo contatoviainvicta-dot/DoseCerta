@@ -20,7 +20,7 @@ html{font-size:%(fs)spx}
 :is(.stApp,[role=dialog]) [data-testid="stMarkdownContainer"],.dc,:is(.stApp,[role=dialog]) [data-baseweb]{font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif!important}
 .stApp{-webkit-font-smoothing:antialiased;color:var(--ink);letter-spacing:-.005em}
 [data-testid="stHeader"]{background:transparent;height:0}
-.block-container{max-width:600px!important;padding:3.4rem 1rem calc(var(--nav-h) + 3rem)!important}
+.block-container{max-width:600px!important;padding:0 1rem calc(var(--nav-h) + 3rem)!important}
 :is(.stApp,[role=dialog]) h1,:is(.stApp,[role=dialog]) h2,:is(.stApp,[role=dialog]) h3{color:var(--ink);letter-spacing:-.02em}
 :is(.stApp,[role=dialog]) h3{font-size:1.15rem!important;line-height:1.3!important;font-weight:700!important;padding:.1rem 0 .2rem!important}
 :is(.stApp,[role=dialog]) [data-testid="stCaptionContainer"],:is(.stApp,[role=dialog]) [data-testid="stCaptionContainer"] p{color:var(--mu)!important}
@@ -244,8 +244,28 @@ html{font-size:%(fs)spx}
 .dc-vazio .dc-ico{margin:0 auto .5rem}
 
 /* telas largas (tablet e computador): mais respiro */
-@media (min-width:768px){.block-container{padding-top:3.6rem!important}:is(.stApp,[role=dialog]) .dc-ola h1{font-size:1.85rem!important}}
+@media (min-width:768px){:is(.stApp,[role=dialog]) .dc-ola h1{font-size:1.85rem!important}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* ---------- moldura do app ---------- */
+/* barra da marca no topo de todas as telas */
+.stElementContainer:has(.dc-marca){position:sticky;top:0;z-index:60;margin-top:-.75rem}
+.dc-marca{display:flex;align-items:center;gap:.65rem;margin:0 -1rem .6rem;padding:.8rem 1rem .75rem;box-shadow:0 6px 16px rgba(23,43,50,.05);
+  border-top:4px solid transparent;border-bottom:var(--bw) solid var(--line);
+  background:linear-gradient(var(--card),var(--card)) padding-box,var(--grad) border-box}
+.dc-marca .lg{flex:none;width:2.25rem;height:2.25rem;border-radius:12px;background:var(--grad);color:#fff;
+  display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(17,94,105,.25)}
+.dc-marca .nm{font-size:1.15rem;font-weight:800;letter-spacing:-.025em;color:var(--ink);line-height:1}
+.dc-marca .nm span{color:var(--ok)}
+.dc-marca .tg{display:block;font-size:.72rem;font-weight:600;color:var(--mu);letter-spacing:.02em;margin-top:.2rem}
+/* tablet e computador: o app vira uma janela emoldurada sobre um fundo da marca */
+@media (min-width:640px){
+  .stApp{background:radial-gradient(900px 520px at 50%% -8%%,color-mix(in srgb,var(--p) 16%%,transparent) 0%%,transparent 70%%),
+    linear-gradient(180deg,color-mix(in srgb,var(--p) 9%%,var(--bg)) 0%%,var(--bg) 85%%) fixed}
+  .block-container{margin:1.5rem auto 0;background:var(--bg);border:var(--bw) solid var(--line);border-bottom:none;
+    border-radius:32px 32px 0 0;box-shadow:0 1px 2px rgba(23,43,50,.04),0 30px 70px rgba(17,94,105,.16);
+    min-height:calc(100vh - 1.5rem);padding:0 1.25rem calc(var(--nav-h) + 3rem)!important}
+  .dc-marca{margin:0 -1.25rem .7rem;padding:.95rem 1.25rem .85rem;border-radius:32px 32px 0 0}
+}
 """
 
 
@@ -254,3 +274,4 @@ def aplicar_estilo(perfil: Perfil) -> None:
     variaveis = ";".join(f"--{k}:{v}" for k, v in cores.items())
     css = _CSS % {"fonte_url": _FONTE, "vars": variaveis, "fs": TAMANHOS_FONTE.get(perfil.fonte, 17)}
     st.html(f"<style>{css}</style>")
+

@@ -20,6 +20,7 @@ class Perfil:
     alerta_cuidador: bool = True
     alerta_sonoro: bool = True
     lembrete_agua: bool = False
+    agua_meta: int = 8
     cuidador_nome: str | None = None
     cuidador_relacao: str | None = None
     cuidador_telefone: str | None = None
@@ -124,12 +125,16 @@ class SinalVital:
     valor1: int
     valor2: int | None
     medido_em: datetime
+    registrado_por: str | None = None
+    registrado_via: str | None = None
 
     @classmethod
     def de_dict(cls, d: dict) -> "SinalVital":
         return cls(id=str(d["id"]), tipo=d["tipo"], valor1=int(d["valor1"]),
                    valor2=int(d["valor2"]) if d.get("valor2") is not None else None,
-                   medido_em=para_datetime(d["medido_em"]))
+                   medido_em=para_datetime(d["medido_em"]),
+                   registrado_por=str(d["registrado_por"]) if d.get("registrado_por") else None,
+                   registrado_via=d.get("registrado_via"))
 
     @property
     def nome(self) -> str:

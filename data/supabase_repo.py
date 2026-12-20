@@ -22,6 +22,7 @@ class SupabaseRepo:
     def __init__(self, cliente: Client, usuario_id: str | None = None):
         self.c = cliente
         self.uid = usuario_id
+        self.autor = usuario_id        # quem está usando o app (o cuidador, na conta compartilhada)
 
     def _t(self, tabela: str):
         return self.c.table(tabela)
@@ -165,13 +166,13 @@ class SupabaseRepo:
 
     # ---------- doses ----------
     def doses_no_periodo(self, inicio: date, fim: date) -> list[dict]:
-        return (self._t("doses_tomadas").select("medicamento_id,data,horario,tomado_em")
+        return (self._t("doses_tomadas").select("*")
                 .eq("usuario_id", self.uid).gte("data", inicio.isoformat()).lte("data", fim.isoformat()).execute().data)
 
     def marcar_dose(self, med_id: str, dia: date, horario: str, tomado_em: datetime | None = None) -> None:
         self.c.rpc("marcar_dose", {
             "p_usuario": self.uid, "p_medicamento": med_id, "p_data": dia.isoformat(), "p_horario": horario,
-            "p_tomado_em": (tomado_em or agora()).isoformat(),
+            "p_tomado_em": (tomado_em or agora()).isoformat(), "p_por": self.autor or self.uid,
         }).execute()
 
     def desmarcar_dose(self, med_id: str, dia: date, horario: str) -> None:
@@ -180,7 +181,8 @@ class SupabaseRepo:
 
     def inserir_doses(self, linhas: list[dict]) -> None:
         if linhas:
-            self._t("doses_tomadas").upsert([{**_serial(l), "usuario_id": self.uid} for l in linhas],
+            self._t("doses_tomadas").upsert([{"registrado_por": self.autor or self.uid, "registrado_via": "app",
+                                              **_serial(l), "usuario_id": self.uid} for l in linhas],
                                                  on_conflict="medicamento_id,data,horario").execute()
 
     # ---------- sinais vitais ----------
@@ -192,10 +194,21 @@ class SupabaseRepo:
         self._t("sinais_vitais").insert({
             "usuario_id": self.uid, "tipo": tipo, "valor1": int(valor1), "valor2": int(valor2) if valor2 is not None else None,
             "medido_em": (medido_em or agora()).isoformat(),
+            "registrado_por": self.autor or self.uid, "registrado_via": "app",
         }).execute()
 
     def excluir_sinal(self, sinal_id: str) -> None:
         self._t("sinais_vitais").delete().eq("id", sinal_id).eq("usuario_id", self.uid).execute()
+
+    # ---------- água ----------
+    def agua_do_dia(self, dia: date) -> int:
+        r = (self._t("agua").select("copos").eq("usuario_id", self.uid).eq("dia", dia.isoformat())
+             .limit(1).execute())
+        return int(r.data[0]["copos"]) if r.data else 0
+
+    def somar_agua(self, dia: date, delta: int) -> int:
+        r = self.c.rpc("agua_somar", {"p_usuario": self.uid, "p_dia": dia.isoformat(), "p_delta": delta}).execute()
+        return int(r.data or 0)
 
     # ---------- consultas e exames ----------
     def listar_consultas(self, desde: date) -> list[dict]:
@@ -221,6 +234,10 @@ class SupabaseRepo:
         try:
             self._t("consultas").delete().eq("usuario_id", self.uid).execute()
         except Exception:  # arquivo 11 ainda não rodado
+            pass
+        try:
+            self._t("agua").delete().eq("usuario_id", self.uid).execute()
+        except Exception:  # arquivo 12 ainda não rodado
             pass
         self._t("perfis").upsert({"usuario_id": self.uid, **PERFIL_PADRAO}).execute()
 

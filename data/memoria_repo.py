@@ -20,6 +20,8 @@ class MemoriaRepo:
         self.acessos = armazem.setdefault("acessos", [])       # (paciente, cuidador)
         self.armazem_dados = armazem.setdefault("dados", {})
         self.db = armazem.setdefault("dados", {}).setdefault(usuario_id or "-", {})
+        self.uid = usuario_id
+        self.autor = usuario_id
         self._preparar()
 
     def _preparar(self) -> None:
@@ -28,6 +30,7 @@ class MemoriaRepo:
         self.db.setdefault("doses", [])
         self.db.setdefault("sinais", [])
         self.db.setdefault("consultas", [])
+        self.db.setdefault("agua", {})
 
     # ---------- contas ----------
     def buscar_usuario(self, email: str) -> dict | None:
@@ -179,7 +182,8 @@ class MemoriaRepo:
         if self._achar(med_id, dia, horario):
             return
         self.db["doses"].append({"medicamento_id": med_id, "data": dia.isoformat(), "horario": horario,
-                                 "tomado_em": (tomado_em or agora()).isoformat()})
+                                 "tomado_em": (tomado_em or agora()).isoformat(),
+                                 "registrado_por": self.autor, "registrado_via": "app"})
         if m := self._med(med_id):
             m["estoque"] = max(m["estoque"] - m.get("qtd_por_dose", 1), 0)
 
@@ -191,7 +195,7 @@ class MemoriaRepo:
 
     def inserir_doses(self, linhas: list[dict]) -> None:
         for l in linhas:
-            l = _serial(l)
+            l = {"registrado_por": self.autor, "registrado_via": "app", **_serial(l)}
             if not self._achar(l["medicamento_id"], para_data(l["data"]), l["horario"]):
                 self.db["doses"].append(l)
 
@@ -203,10 +207,20 @@ class MemoriaRepo:
     def criar_sinal(self, tipo: str, valor1: int, valor2: int | None, medido_em: datetime | None = None) -> None:
         self.db["sinais"].append({"id": str(uuid.uuid4()), "tipo": tipo, "valor1": int(valor1),
                                   "valor2": int(valor2) if valor2 is not None else None,
-                                  "medido_em": (medido_em or agora()).isoformat()})
+                                  "medido_em": (medido_em or agora()).isoformat(),
+                                  "registrado_por": self.autor, "registrado_via": "app"})
 
     def excluir_sinal(self, sinal_id: str) -> None:
         self.db["sinais"] = [s for s in self.db["sinais"] if s["id"] != sinal_id]
+
+    # ---------- água ----------
+    def agua_do_dia(self, dia: date) -> int:
+        return self.db["agua"].get(dia.isoformat(), 0)
+
+    def somar_agua(self, dia: date, delta: int) -> int:
+        total = min(max(self.agua_do_dia(dia) + delta, 0), 40)
+        self.db["agua"][dia.isoformat()] = total
+        return total
 
     # ---------- consultas e exames ----------
     def listar_consultas(self, desde: date) -> list[dict]:

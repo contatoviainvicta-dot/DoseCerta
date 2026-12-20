@@ -5,9 +5,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from core.config import ATRASO_AVISO_MIN, DIAS_RELATORIO
+from core.config import ATRASO_AVISO_MIN, DIAS_RELATORIO, FUSO
 from core.modelos import Medicamento
-from core.config import FUSO
 from core.tempo import minutos
 from services.agenda import esperadas_no_dia
 
@@ -21,6 +20,22 @@ class DiaAdesao:
     @property
     def completo(self) -> bool:
         return self.feitas >= self.esperadas
+
+
+@dataclass
+class Registro:
+    """Uma dose programada no período, tomada ou não."""
+    data: date
+    horario: str
+    med: Medicamento
+    tomado_em: datetime | None = None
+    atraso_min: int | None = None          # negativo = registrada antes do horário
+    por: str | None = None                 # id de quem registrou (None = sem informação)
+    via: str | None = None                 # "app" | "telegram"
+
+    @property
+    def tomada(self) -> bool:
+        return self.tomado_em is not None
 
 
 @dataclass
@@ -49,6 +64,7 @@ class Adesao:
     por_remedio: list[AdesaoRemedio] = field(default_factory=list)
     esquecidas_por_horario: dict[str, int] = field(default_factory=dict)
     atrasadas: int = 0
+    registros: list[Registro] = field(default_factory=list)
 
     @property
     def dias_completos(self) -> int:
@@ -91,12 +107,21 @@ def _atraso_min(dia: date, horario: str, tomado_em: datetime) -> int:
     return int((tomado_em - previsto).total_seconds() // 60)
 
 
+def autores_das_doses(linhas: list[dict]) -> dict[tuple[str, str, str], tuple[str | None, str | None]]:
+    """(medicamento_id, data ISO, horário) -> (quem registrou, por onde)."""
+    return {(str(l["medicamento_id"]), str(l["data"])[:10], l["horario"]):
+            (str(l["registrado_por"]) if l.get("registrado_por") else None, l.get("registrado_via"))
+            for l in linhas}
+
+
 def calcular(meds: list[Medicamento], tomadas: dict, hoje: date, iniciado_em: date | None,
-             n_dias: int = DIAS_RELATORIO) -> Adesao:
+             n_dias: int = DIAS_RELATORIO, autores: dict | None = None) -> Adesao:
     """Considera só dias completos (até ontem) e a partir do início do uso do app."""
     por_med = {m.id: AdesaoRemedio(m) for m in meds}
     dias, falhas, horarios = [], Counter(), Counter()
     atrasadas = 0
+    registros: list[Registro] = []
+    autores = autores or {}
     for i in range(n_dias, 0, -1):
         dia = hoje - timedelta(days=i)
         if iniciado_em and dia < iniciado_em:
@@ -108,11 +133,15 @@ def calcular(meds: list[Medicamento], tomadas: dict, hoje: date, iniciado_em: da
         for med_id, h in esperadas:
             r = por_med[med_id]
             r.esperadas += 1
-            t = tomadas.get((med_id, dia.isoformat(), h))
+            chave = (med_id, dia.isoformat(), h)
+            t = tomadas.get(chave)
+            atraso = _atraso_min(dia, h, t) if t else None
+            por, via = autores.get(chave, (None, None))
+            registros.append(Registro(dia, h, r.med, t, atraso, por, via))
             if t:
                 feitas += 1
                 r.tomadas += 1
-                if _atraso_min(dia, h, t) > ATRASO_AVISO_MIN:
+                if atraso > ATRASO_AVISO_MIN:
                     r.atrasadas += 1
                     atrasadas += 1
             else:
@@ -125,4 +154,4 @@ def calcular(meds: list[Medicamento], tomadas: dict, hoje: date, iniciado_em: da
     lista = sorted((r for r in por_med.values() if r.esperadas),
                    key=lambda r: (r.percentual if r.percentual is not None else 101, r.med.nome))
     return Adesao(dias=dias, percentual=pct, esquecidas_por_remedio=dict(falhas), por_remedio=lista,
-                  esquecidas_por_horario=dict(sorted(horarios.items())), atrasadas=atrasadas)
+                  esquecidas_por_horario=dict(sorted(horarios.items())), atrasadas=atrasadas, registros=registros)

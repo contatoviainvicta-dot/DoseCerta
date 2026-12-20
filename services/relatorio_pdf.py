@@ -1,11 +1,15 @@
-"""PDF do relatório para levar ao médico.
+"""PDF do Relatório Clínico de acompanhamento (DoseCerta).
 
-Página 1: resumo, adesão por remédio, adesão por semana e remédios em uso.
-Página 2: sinais vitais (resumo, gráficos e lista de medidas) e anotações.
+Seções: 1. Identificação · 2. Resumo da adesão (com os indicadores) · 3. Medicamentos ·
+4. Sinais vitais · 5. Ocorrências · 6. Observações para a consulta.
+
+É um documento de dados registrados pelo paciente e pelos cuidadores, organizado para
+facilitar a avaliação do profissional: não traz interpretação nem recomendação médica.
 Os gráficos são desenhados direto no PDF, sem bibliotecas extras.
 """
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime
 
@@ -13,33 +17,38 @@ from fpdf import FPDF
 from fpdf.fonts import FontFace
 
 from core.config import META_GLICEMIA, META_PRESSAO
-from core.modelos import Medicamento, Perfil, SinalVital
+from core.modelos import Consulta, Medicamento, Perfil, SinalVital
 from core.tempo import agora
+from services import indicadores as ind_mod
 from services.adesao import Adesao
 from services.sinais import resumir
 
-# Cores (RGB). Séries conferidas para daltonismo: máxima laranja, mínima azul.
+# Cores (RGB).
 AZUL = (14, 94, 111)
 AZUL_CLARO = (226, 239, 241)
 TINTA = (19, 35, 43)
 SUAVE = (70, 87, 96)
 LINHA = (214, 222, 226)
 VERDE = (11, 122, 87)
-AMBAR = (227, 162, 26)
 VERMELHO = (180, 35, 24)
-SERIE_MAX = (194, 65, 12)
-SERIE_MIN = (0, 129, 155)
 BRANCO = (255, 255, 255)
 ZEBRA = (246, 249, 250)
+# Séries dos gráficos, conferidas para daltonismo.
+SERIE_MAX = (194, 65, 12)          # pressão máxima
+SERIE_MIN = (0, 129, 155)          # pressão mínima / glicemia
+SERIES_IND = {"adesao": (37, 125, 224), "pontualidade": (244, 114, 48), "continuidade": (0, 184, 148)}
 
-MAX_MEDIDAS = 30          # quantas medidas listar na tabela de sinais
+MAX_MEDIDAS = 30                   # medidas listadas na tabela de sinais
+MAX_OCORRENCIAS = 20               # linhas nas tabelas de ocorrências
+AVISO = ("Documento com dados registrados pelo paciente e por cuidadores no app DoseCerta, organizados para "
+         "facilitar a avaliação profissional. Não contém interpretação, diagnóstico ou recomendação médica.")
 
 
 def _t(texto) -> str:
     """As fontes padrão do PDF aceitam Latin-1 (acentos ok); troca o resto."""
     s = (str(texto).replace("—", "-").replace("–", "-").replace("·", "-").replace("’", "'")
          .replace("≥", ">=").replace("≤", "<=").replace("•", "-").replace("“", '"').replace("”", '"')
-         .replace("‘", "'").replace("…", "..."))
+         .replace("‘", "'").replace("…", "...").replace("±", "+/-"))
     return s.encode("latin-1", "ignore").decode("latin-1").strip() if s.strip() else s
 
 
@@ -55,47 +64,73 @@ class _PDF(FPDF):
 
     def footer(self):
         self.set_y(-12)
-        self.set_font("Helvetica", "", 8)
+        self.set_font("Helvetica", "", 7.5)
         self.set_text_color(*SUAVE)
         self.cell(0, 5, _t(f"DoseCerta - {self.paciente} - página {self.page_no()} de {{nb}}"), align="L")
-        self.cell(0, 5, _t("Dados registrados pelo paciente ou cuidador"), align="R")
+        self.cell(0, 5, _t("Dados registrados - não é interpretação médica"), align="R")
 
 
 def _fmt(d: date | None) -> str:
     return d.strftime("%d/%m/%Y") if d else "-"
 
 
+def _pct(v: int | None) -> str:
+    return "-" if v is None else f"{v}%"
+
+
+def _diferenca(minutos: int) -> str:
+    sinal = "+" if minutos > 0 else "-"
+    h, m = divmod(abs(minutos), 60)
+    return f"{sinal}{h}h{m:02d}" if h else f"{sinal}{m} min"
+
+
 def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: list[SinalVital],
-              periodo: Periodo | None = None, anotacoes: str = "") -> bytes:
+              periodo: Periodo | None = None, anotacoes: str = "", *, perguntas: str = "",
+              responsaveis: list[str] | None = None, nomes_autores: dict[str, str] | None = None,
+              proxima: Consulta | None = None) -> bytes:
+    """anotacoes = observações do paciente e cuidador (seção 5); perguntas = questões para o médico (seção 6)."""
     hoje_ = agora().date()
+    periodo = periodo or Periodo(hoje_, hoje_, len(adesao.dias))
+    ind = ind_mod.calcular(adesao, periodo.dias)
+    nomes = nomes_autores or {}
+
     pdf = _PDF(format="A4")
     pdf.paciente = _t(perfil.nome or "Paciente")
     pdf.set_auto_page_break(auto=True, margin=16)
     pdf.set_margins(14, 14, 14)
-    pdf.set_title("Relatório DoseCerta")
+    pdf.set_title("Relatório clínico DoseCerta")
     pdf.alias_nb_pages()
     pdf.add_page()
     largura = pdf.epw
     cab = FontFace(emphasis="BOLD", fill_color=AZUL_CLARO, color=TINTA)
+    tabela = dict(headings_style=cab, borders_layout="HORIZONTAL_LINES", cell_fill_color=ZEBRA,
+                  cell_fill_mode="ROWS")
 
     def fonte(tam=10, estilo="", cor=TINTA):
         pdf.set_fill_color(*BRANCO)         # as tabelas usam a cor atual nas linhas sem zebra
+        pdf.set_draw_color(*LINHA)          # e a cor de linha atual nas divisórias
+        pdf.set_line_width(0.2)
         pdf.set_font("Helvetica", estilo, tam)
         pdf.set_text_color(*cor)
 
-    def titulo(txt, sub="", espaco=45):
+    def titulo(txt, sub="", espaco=45, nivel=1):
         if pdf.get_y() > pdf.h - espaco:
             pdf.add_page()
-        pdf.ln(5)
-        fonte(12.5, "B", AZUL)
-        pdf.cell(0, 7, _t(txt), new_x="LMARGIN", new_y="NEXT")
-        pdf.set_draw_color(*AZUL)
-        pdf.set_line_width(0.4)
-        pdf.line(pdf.l_margin, pdf.get_y(), pdf.l_margin + largura, pdf.get_y())
-        pdf.ln(1.5)
+        if nivel == 1:
+            pdf.ln(5)
+            fonte(12.5, "B", AZUL)
+            pdf.cell(0, 7, _t(txt), new_x="LMARGIN", new_y="NEXT")
+            pdf.set_draw_color(*AZUL)
+            pdf.set_line_width(0.4)
+            pdf.line(pdf.l_margin, pdf.get_y(), pdf.l_margin + largura, pdf.get_y())
+            pdf.ln(1.5)
+        else:
+            pdf.ln(3)
+            fonte(10.5, "B", TINTA)
+            pdf.cell(0, 6, _t(txt), new_x="LMARGIN", new_y="NEXT")
         if sub:
             fonte(8.5, "", SUAVE)
-            pdf.multi_cell(0, 4.5, _t(sub), new_x="LMARGIN", new_y="NEXT")
+            pdf.multi_cell(0, 4.3, _t(sub), new_x="LMARGIN", new_y="NEXT")
             pdf.ln(1)
         fonte()
 
@@ -103,99 +138,132 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
         fonte(tam, estilo, cor)
         pdf.multi_cell(0, h, _t(txt), new_x="LMARGIN", new_y="NEXT")
 
+    def quadros(itens, alto=21):
+        """Fileira de quadros: (rótulo, valor, explicação)."""
+        gap = 3
+        lq = (largura - gap * (len(itens) - 1)) / len(itens)
+        if pdf.get_y() + alto > pdf.h - 18:
+            pdf.add_page()
+        y0 = pdf.get_y()
+        for i, (rot, val, sub) in enumerate(itens):
+            x = pdf.l_margin + i * (lq + gap)
+            pdf.set_fill_color(*AZUL_CLARO)
+            pdf.rect(x, y0, lq, alto, style="F", round_corners=True, corner_radius=2)
+            pdf.set_xy(x + 3, y0 + 2.3)
+            fonte(8.5, "B", SUAVE)
+            pdf.cell(lq - 6, 4, _t(rot))
+            pdf.set_xy(x + 3, y0 + 6.8)
+            fonte(16, "B", TINTA)
+            pdf.cell(lq - 6, 8, _t(val))
+            pdf.set_xy(x + 3, y0 + 14.6)
+            fonte(7, "", SUAVE)
+            pdf.multi_cell(lq - 6, 3, _t(sub), align="L")
+        pdf.set_y(y0 + alto + 2)
+
+    def vazio(txt):
+        texto(txt, 9.5, "", SUAVE)
+
     # ---------- cabeçalho ----------
     pdf.set_fill_color(*AZUL)
-    pdf.rect(0, 0, pdf.w, 30, style="F")
-    pdf.set_xy(14, 7)
-    fonte(18, "B", BRANCO)
-    pdf.cell(0, 9, _t("Relatório de tratamento"), new_x="LMARGIN", new_y="NEXT")
+    pdf.rect(0, 0, pdf.w, 27, style="F")
+    pdf.set_xy(14, 6.5)
+    fonte(17, "B", BRANCO)
+    pdf.cell(0, 9, _t("Relatório clínico de acompanhamento"), new_x="LMARGIN", new_y="NEXT")
     pdf.set_x(14)
-    fonte(9.5, "", BRANCO)
-    linha_per = f"Período: {_fmt(periodo.inicio)} a {_fmt(periodo.fim)}  ({periodo.dias} dias)  -  " if periodo else ""
-    pdf.cell(0, 5, _t(f"{linha_per}Gerado em {agora():%d/%m/%Y às %H:%M} pelo app DoseCerta"))
-    pdf.set_y(35)
+    fonte(9, "", BRANCO)
+    pdf.cell(0, 5, _t("DoseCerta - registros de medicação e sinais vitais"))
+    pdf.set_y(31)
+    texto(AVISO, 8, "", SUAVE, 3.8)
 
-    fonte(9, "", SUAVE)
-    pdf.cell(22, 6, "Paciente")
-    fonte(12, "B")
-    pdf.cell(0, 6, _t(perfil.nome or "-"), new_x="LMARGIN", new_y="NEXT")
+    # ---------- 1. identificação ----------
+    titulo("1. Identificação")
+    resp = list(responsaveis or [])
     if perfil.tem_cuidador:
-        fonte(9, "", SUAVE)
-        pdf.cell(22, 5.5, "Cuidador")
-        fonte(10)
         extra = " - ".join(x for x in (perfil.cuidador_relacao, perfil.cuidador_telefone) if x)
-        pdf.cell(0, 5.5, _t(perfil.cuidador_nome + (f" ({extra})" if extra else "")), new_x="LMARGIN", new_y="NEXT")
+        resp.insert(0, perfil.cuidador_nome + (f" ({extra})" if extra else ""))
+    monitorados = f"{ind.dias_monitorados} de {periodo.dias} dias"
+    if ind.periodo_incompleto and perfil.iniciado_em:
+        monitorados += f" (uso do app desde {_fmt(perfil.iniciado_em)})"
+    elif not ind.dias_monitorados:
+        monitorados = "nenhum dia completo ainda"
+    linhas_id = [
+        ("Paciente", perfil.nome or "-"),
+        ("Responsável pelo acompanhamento", "\n".join(dict.fromkeys(resp)) or "Não informado"),
+        ("Período analisado", f"{_fmt(periodo.inicio)} a {_fmt(periodo.fim)} (últimos {periodo.dias} dias, "
+                              f"até o dia anterior à geração)"),
+        ("Dias monitorados", monitorados),
+        ("Data de geração", f"{agora():%d/%m/%Y às %H:%M}"),
+    ]
+    with pdf.table(col_widths=(34, 66), line_height=5.2, text_align="LEFT", borders_layout="NONE",
+                   first_row_as_headings=False, padding=(0.8, 1, 0.8, 0)) as t:
+        for rot, val in linhas_id:
+            linha = t.row()
+            linha.cell(_t(rot), style=FontFace(color=SUAVE, size_pt=9))
+            linha.cell(_t(val), style=FontFace(emphasis="BOLD" if rot == "Paciente" else "", size_pt=10))
 
-    # ---------- resumo em quadros ----------
-    pdf.ln(4)
-    if adesao.percentual is None:
-        quadros = [("Adesão", "-", "ainda sem dias completos")]
+    # ---------- 2. resumo da adesão ----------
+    titulo("2. Resumo da adesão", "Contagem das doses programadas no período e dos registros de dose tomada.")
+    quadros([
+        ("Dias monitorados", str(ind.dias_monitorados), f"de {periodo.dias} dias do período"),
+        ("Doses programadas", str(ind.programadas), "conforme os horários cadastrados"),
+        ("Doses registradas", str(ind.registradas), "marcadas como tomadas"),
+        ("Doses sem registro", str(ind.sem_registro), "sem marcação de tomada"),
+    ])
+    titulo("Indicadores de adesão", nivel=2,
+           sub="Calculados apenas com os registros. Pontualidade considera as doses registradas até 1 hora "
+               "antes ou depois do horário cadastrado.")
+    if not ind.tem_dados:
+        vazio("Ainda não há dias completos de registro neste período.")
     else:
-        quadros = [
-            ("Adesão", f"{adesao.percentual}%", "das doses foram tomadas"),
-            ("Doses tomadas", f"{adesao.tomadas} de {adesao.esperadas}", f"{adesao.dias_completos} de {len(adesao.dias)} dias completos"),
-            ("Esquecidas", str(adesao.esquecidas), "doses não registradas"),
-            ("Com atraso", str(adesao.atrasadas), "tomadas 1 hora ou mais depois"),
-        ]
-    gap = 3
-    lq = (largura - gap * (len(quadros) - 1)) / len(quadros)
-    y0 = pdf.get_y()
-    for i, (rot, val, sub) in enumerate(quadros):
-        x = pdf.l_margin + i * (lq + gap)
-        pdf.set_fill_color(*AZUL_CLARO)
-        pdf.rect(x, y0, lq, 22, style="F", round_corners=True, corner_radius=2)
-        pdf.set_xy(x + 3, y0 + 2.5)
-        fonte(8.5, "", SUAVE)
-        pdf.cell(lq - 6, 4, _t(rot))
-        pdf.set_xy(x + 3, y0 + 7)
-        cor = TINTA
-        if rot == "Adesão" and adesao.percentual is not None:
-            cor = VERDE if adesao.percentual >= 80 else VERMELHO
-        fonte(16, "B", cor)
-        pdf.cell(lq - 6, 8, _t(val))
-        pdf.set_xy(x + 3, y0 + 15.5)
-        fonte(7.5, "", SUAVE)
-        pdf.cell(lq - 6, 4, _t(sub))
-    pdf.set_y(y0 + 24)
+        quadros([(ind_mod.NOMES[k], _pct(ind.valor(k)), ind_mod.EXPLICA[k])
+                 for k in ("adesao", "pontualidade", "continuidade")], alto=23)
+        detalhes = [f"maior sequência de dias completos: {ind.maior_sequencia}"]
+        if ind.dias_sem_registro:
+            detalhes.append(f"dias sem nenhum registro: {ind.dias_sem_registro}")
+        texto(" - ".join(detalhes).capitalize() + ".", 8.5, "", SUAVE, 4.3)
 
-    # ---------- adesão por remédio ----------
-    if adesao.por_remedio:
-        titulo("Adesão por remédio", "Do pior para o melhor. Atraso = dose registrada 1 hora ou mais depois do horário.")
-        with pdf.table(col_widths=(33, 14, 10, 15, 12, 25), headings_style=cab, line_height=5.2,
-                       text_align=("LEFT", "CENTER", "CENTER", "CENTER", "CENTER", "LEFT"),
-                       borders_layout="HORIZONTAL_LINES", cell_fill_color=ZEBRA, cell_fill_mode="ROWS", padding=1.2) as t:
-            fonte(9)
-            t.row([_t("Remédio"), _t("Tomadas"), "%", _t("Esquecidas"), _t("Atrasos"), _t("Horário mais esquecido")])
-            for r in adesao.por_remedio:
-                pior = ""
-                if r.esquecidas_por_horario:
-                    h, q = r.esquecidas_por_horario.most_common(1)[0]
-                    pior = f"{h} ({q} {'vez' if q == 1 else 'vezes'})"
-                pct = r.percentual
-                linha = t.row()
-                linha.cell(_t(f"{r.med.nome_completo}\n{', '.join(r.med.horarios)}"))
-                linha.cell(f"{r.tomadas}/{r.esperadas}")
-                linha.cell(f"{pct}%", style=FontFace(emphasis="BOLD", color=VERDE if pct >= 80 else VERMELHO))
-                linha.cell(str(r.esquecidas))
-                linha.cell(str(r.atrasadas))
-                linha.cell(_t(pior or "-"))
-        if adesao.esquecidas_por_horario:
-            top = sorted(adesao.esquecidas_por_horario.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
-            pdf.ln(1.5)
-            texto("Horários com mais esquecimentos: " + ", ".join(f"{h} ({q})" for h, q in top), 9, "", SUAVE)
+        if len(ind.blocos) >= 2:
+            por = "por dia" if ind.diario else "por semana (blocos de 7 dias)"
+            chaves = ("adesao", "pontualidade") if ind.diario else ("adesao", "pontualidade", "continuidade")
+            titulo(f"Evolução dos indicadores {por}", nivel=2, espaco=80,
+                   sub="Linha tracejada: referência usual de 80% para adesão." +
+                       (" A continuidade aparece no gráfico a partir do período de 30 dias." if ind.diario else ""))
+            series = []
+            for k in chaves:
+                pts = [(datetime.combine(b.fim, datetime.min.time()).replace(hour=12), getattr(b, k))
+                       for b in ind.blocos if getattr(b, k) is not None]
+                if pts:
+                    series.append((ind_mod.NOMES[k], SERIES_IND[k], pts))
+            _grafico_linhas(pdf, largura, series, metas=[ind_mod.REFERENCIA], rotulo_meta="ref.",
+                            limite=(0, 100), sufixo="%")
 
-    # ---------- adesão por semana (gráfico) ----------
-    semanas = adesao.por_semana()
-    if len(semanas) >= 2:
-        titulo("Adesão por semana", "Porcentagem das doses tomadas em cada bloco de 7 dias. Linha tracejada: meta de 80%.")
-        _grafico_semanas(pdf, semanas, largura)
+        if adesao.por_remedio:
+            titulo("Adesão por medicamento", nivel=2, espaco=_alto_tabela(len(adesao.por_remedio), 7))
+            with pdf.table(col_widths=(36, 14, 11, 12, 12, 12, 23), line_height=5, padding=1.1,
+                           text_align=("LEFT", "CENTER", "CENTER", "CENTER", "CENTER", "CENTER", "LEFT"),
+                           **tabela) as t:
+                fonte(8.5)
+                t.row([_t("Medicamento"), "Registradas", _t("Adesão"), "Pontual.", "Sem reg.", "Atrasos",
+                       _t("Horário com mais faltas")])
+                for r in adesao.por_remedio:
+                    regs = [x for x in adesao.registros if x.med.id == r.med.id and x.tomada]
+                    pont = _pct(round(sum(ind_mod.no_horario(x) for x in regs) / len(regs) * 100) if regs else None)
+                    pior = ""
+                    if r.esquecidas_por_horario:
+                        h, q = r.esquecidas_por_horario.most_common(1)[0]
+                        pior = f"{h} ({q}x)"
+                    t.row([_t(r.med.nome_completo), f"{r.tomadas}/{r.esperadas}", _pct(r.percentual), pont,
+                           str(r.esquecidas), str(r.atrasadas), _t(pior or "-")])
 
-    # ---------- remédios ----------
-    titulo("Medicamentos", espaco=60)
-    with pdf.table(col_widths=(32, 26, 24, 14, 22), headings_style=cab, line_height=5.2, text_align="LEFT",
-                   borders_layout="HORIZONTAL_LINES", cell_fill_color=ZEBRA, cell_fill_mode="ROWS", padding=1.2) as t:
-        fonte(9)
-        t.row([_t("Remédio"), _t("Como tomar"), _t("Instrução"), _t("Início"), _t("Término")])
+    # ---------- 3. medicamentos ----------
+    titulo("3. Medicamentos", "Cadastro atual. Registros = doses marcadas como tomadas / programadas no período.",
+           espaco=_alto_tabela(len(meds), 11, 20))
+    por_med = {r.med.id: r for r in adesao.por_remedio}
+    with pdf.table(col_widths=(28, 26, 16, 15, 17, 14), line_height=5, text_align="LEFT", padding=1.1,
+                   **tabela) as t:
+        fonte(8.5)
+        t.row([_t("Nome e concentração"), _t("Posologia"), _t("Horários"), _t("Início"), _t("Término"),
+               _t("Registros")])
         for m in meds:
             if m.ate and m.ate < hoje_:
                 fim = f"{_fmt(m.ate)}\n(concluído)"
@@ -203,143 +271,174 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
                 fim = _fmt(m.ate)
             else:
                 fim = "Uso contínuo"
-            t.row([_t(m.nome_completo), _t(f"{m.por_dose}\n{', '.join(m.horarios)}"), _t(m.instrucao or "-"),
-                   _t(_fmt(m.desde)), _t(fim)])
+            r = por_med.get(m.id)
+            posologia = m.por_dose + (f"\n{m.instrucao}" if m.instrucao else "")
+            t.row([_t(m.nome_completo), _t(posologia), _t(", ".join(m.horarios)), _t(_fmt(m.desde)), _t(fim),
+                   f"{r.tomadas}/{r.esperadas}" if r else "-"])
         if not meds:
-            t.row(["Nenhum remédio cadastrado", "", "", "", ""])
+            t.row(["Nenhum medicamento cadastrado", "", "", "", "", ""])
 
-    # ---------- sinais vitais ----------
-    titulo("Sinais vitais", espaco=110, sub=f"Metas gerais usadas no app: pressão abaixo de {META_PRESSAO[0]}/{META_PRESSAO[1]} mmHg e "
-                            f"glicemia entre {META_GLICEMIA[0]} e {META_GLICEMIA[1]} mg/dL.")
+    # ---------- 4. sinais vitais ----------
+    titulo("4. Sinais vitais", espaco=100,
+           sub=f"Medidas registradas no período. Referências gerais usadas no app (não substituem a meta "
+               f"definida pelo médico): pressão abaixo de {META_PRESSAO[0]}/{META_PRESSAO[1]} mmHg; "
+               f"glicemia entre {META_GLICEMIA[0]} e {META_GLICEMIA[1]} mg/dL.")
     resumos = [r for r in (resumir(sinais, "pressao"), resumir(sinais, "glicemia")) if r]
     if not resumos:
-        texto("Nenhuma medida registrada no período.", 10, "", SUAVE)
+        vazio("Nenhuma medida registrada no período.")
     else:
-        with pdf.table(col_widths=(20, 13, 20, 20, 20, 15), headings_style=cab, line_height=5.5,
-                       text_align=("LEFT", "CENTER", "CENTER", "CENTER", "CENTER", "CENTER"),
-                       borders_layout="HORIZONTAL_LINES", cell_fill_color=ZEBRA, cell_fill_mode="ROWS", padding=1.2) as t:
-            fonte(9.5)
-            t.row(["Medida", "Medidas", _t("Média"), "Menor", "Maior", "Na meta"])
+        with pdf.table(col_widths=(22, 13, 18, 18, 18, 18), line_height=5.3, padding=1.1,
+                       text_align=("LEFT", "CENTER", "CENTER", "CENTER", "CENTER", "CENTER"), **tabela) as t:
+            fonte(9)
+            t.row(["Medida", "Quantidade", _t("Média"), "Menor", "Maior", _t("Dentro da ref.")])
             for r in resumos:
                 t.row([_t(f"{r.nome} ({r.unidade})"), str(r.medidas), r.media, r.menor, r.maior, f"{r.na_meta}%"])
 
         pressao = sorted((s for s in sinais if s.tipo == "pressao"), key=lambda s: s.medido_em)
         glicemia = sorted((s for s in sinais if s.tipo == "glicemia"), key=lambda s: s.medido_em)
         if pressao:
-            titulo("Pressão arterial (mmHg)")
+            titulo("Pressão arterial (mmHg)", nivel=2, espaco=75)
             _grafico_linhas(pdf, largura, [("Máxima", SERIE_MAX, [(s.medido_em, s.valor1) for s in pressao]),
                                            ("Mínima", SERIE_MIN, [(s.medido_em, s.valor2 or 0) for s in pressao])],
-                            metas=[META_PRESSAO[0], META_PRESSAO[1]])
+                            metas=[META_PRESSAO[0], META_PRESSAO[1]], rotulo_meta="ref.")
         if glicemia:
-            titulo("Glicemia (mg/dL)")
+            titulo("Glicemia (mg/dL)", nivel=2, espaco=75)
             _grafico_linhas(pdf, largura, [("Glicemia", SERIE_MIN, [(s.medido_em, s.valor1) for s in glicemia])],
                             faixa=META_GLICEMIA)
 
-        titulo("Medidas registradas", f"As {min(len(sinais), MAX_MEDIDAS)} mais recentes."
-               if len(sinais) > MAX_MEDIDAS else "")
-        with pdf.table(col_widths=(25, 20, 25, 20), headings_style=cab, line_height=5, text_align="LEFT",
-                       borders_layout="HORIZONTAL_LINES", cell_fill_color=ZEBRA, cell_fill_mode="ROWS", padding=1) as t:
-            fonte(9)
-            t.row(["Data e hora", "Medida", "Valor", "Meta"])
+        titulo("Medidas registradas", nivel=2, sub=f"As {MAX_MEDIDAS} mais recentes." if len(sinais) > MAX_MEDIDAS else "")
+        with pdf.table(col_widths=(22, 15, 20, 18, 25), line_height=4.8, text_align="LEFT", padding=1,
+                       **tabela) as t:
+            fonte(8.5)
+            t.row(["Data e hora", "Medida", "Valor", _t("Referência"), "Registrado por"])
             for s in sinais[:MAX_MEDIDAS]:
                 linha = t.row()
                 linha.cell(_t(s.medido_em.strftime("%d/%m/%Y %H:%M")))
                 linha.cell(_t(s.nome))
                 linha.cell(_t(f"{s.valor} {s.unidade}"))
-                if s.na_meta:
-                    linha.cell("Na meta", style=FontFace(color=VERDE))
-                else:
-                    linha.cell("Fora da meta", style=FontFace(emphasis="BOLD", color=VERMELHO))
+                linha.cell("Dentro" if s.na_meta else "Fora",
+                           style=FontFace(emphasis="" if s.na_meta else "BOLD"))
+                linha.cell(_t(ind_mod.rotulo_autor(s.registrado_por, s.registrado_via, nomes)))
 
-    # ---------- anotações ----------
-    titulo("Anotações para a consulta")
+    # ---------- 5. ocorrências ----------
+    titulo("5. Ocorrências", espaco=60,
+           sub="Doses registradas fora da janela de 1 hora, doses sem registro e quem fez os registros.")
+    if not ind.tem_dados:
+        vazio("Sem doses programadas no período.")
+    else:
+        fora = sorted((r for r in adesao.registros if r.tomada and not ind_mod.no_horario(r)),
+                      key=lambda r: (r.data, r.horario), reverse=True)
+        sem = sorted((r for r in adesao.registros if not r.tomada), key=lambda r: (r.data, r.horario), reverse=True)
+        quadros([
+            ("Registradas com atraso", str(ind.atrasadas), "mais de 1 hora depois do horário"),
+            ("Registradas adiantadas", str(ind.adiantadas), "mais de 1 hora antes do horário"),
+            ("Sem registro", str(ind.sem_registro), "doses programadas não marcadas"),
+            ("Dias sem registro", str(ind.dias_sem_registro), "nenhuma dose marcada no dia"),
+        ], alto=21)
+
+        titulo("Doses registradas fora do horário", nivel=2, espaco=_alto_tabela(min(len(fora), 6)),
+               sub=f"As {MAX_OCORRENCIAS} mais recentes de {len(fora)}." if len(fora) > MAX_OCORRENCIAS else "")
+        if not fora:
+            vazio("Nenhuma no período.")
+        else:
+            with pdf.table(col_widths=(16, 13, 34, 15, 13, 27), line_height=4.8, text_align="LEFT", padding=1,
+                           **tabela) as t:
+                fonte(8.5)
+                t.row(["Data", "Horário", "Medicamento", "Registrada", _t("Diferença"), "Registrado por"])
+                for r in fora[:MAX_OCORRENCIAS]:
+                    t.row([f"{r.data:%d/%m/%Y}", r.horario, _t(r.med.nome_completo), r.tomado_em.strftime("%d/%m %H:%M"),
+                           _diferenca(r.atraso_min or 0), _t(ind_mod.rotulo_autor(r.por, r.via, nomes))])
+
+        titulo("Doses sem registro", nivel=2, espaco=_alto_tabela(min(len(sem), 6)))
+        if not sem:
+            vazio("Nenhuma no período.")
+        else:
+            por_dia = defaultdict(list)
+            for r in sem:
+                por_dia[r.data].append(f"{r.horario} {r.med.nome_completo}")
+            dias = sorted(por_dia, reverse=True)
+            if len(dias) > MAX_OCORRENCIAS:
+                texto(f"Os {MAX_OCORRENCIAS} dias mais recentes de {len(dias)}.", 8.5, "", SUAVE, 4.3)
+            with pdf.table(col_widths=(16, 84), line_height=4.8, text_align="LEFT", padding=1, **tabela) as t:
+                fonte(8.5)
+                t.row(["Data", "Doses sem registro (horário e medicamento)"])
+                for d in dias[:MAX_OCORRENCIAS]:
+                    t.row([f"{d:%d/%m/%Y}", _t("; ".join(sorted(por_dia[d])))])
+
+        autores = ind_mod.quem_registrou(adesao.registros, sinais, nomes)
+        titulo("Quem fez os registros", nivel=2, espaco=_alto_tabela(len(autores), 6, 26))
+        if not autores:
+            vazio("Nenhum registro no período.")
+        else:
+            with pdf.table(col_widths=(60, 20, 20), line_height=4.8, padding=1,
+                           text_align=("LEFT", "CENTER", "CENTER"), **tabela) as t:
+                fonte(8.5)
+                t.row(["Quem registrou", "Doses", "Medidas"])
+                for quem, nd, nm in autores:
+                    t.row([_t(quem), str(nd), str(nm)])
+            if any(q == "Sem informação" for q, _, _ in autores):
+                texto("Sem informação: registros feitos antes de o app guardar quem registrou.", 8, "", SUAVE, 4)
+
+    titulo("Observações do paciente e do cuidador", nivel=2, espaco=30)
     if anotacoes.strip():
-        texto(anotacoes.strip(), 10)
-        pdf.ln(3)
-    if pdf.get_y() > pdf.h - 45:          # sem espaço: não abre página só para as linhas
-        return bytes(pdf.output())
-    fonte(8.5, "", SUAVE)
-    pdf.cell(0, 5, _t("Espaço para o médico:"), new_x="LMARGIN", new_y="NEXT")
-    pdf.set_draw_color(*LINHA)
-    pdf.set_line_width(0.2)
-    for _ in range(5):
-        if pdf.get_y() > pdf.h - 24:
-            break
-        pdf.ln(8)
-        pdf.line(pdf.l_margin, pdf.get_y(), pdf.l_margin + largura, pdf.get_y())
+        texto(anotacoes.strip(), 9.5)
+    else:
+        vazio("Nenhuma observação informada.")
+
+    # ---------- 6. observações para a consulta ----------
+    titulo("6. Observações para a consulta", espaco=70)
+    fonte(9, "", SUAVE)
+    pdf.cell(42, 5.5, _t("Próxima consulta registrada"))
+    if proxima:
+        fonte(9.5, "B")
+        quando = f"{proxima.data:%d/%m/%Y}" + (f" às {proxima.hora}" if proxima.hora else "")
+        extra = f" - {proxima.local}" if proxima.local else ""
+        pdf.multi_cell(0, 5.5, _t(f"{quando} - {proxima.nome_tipo}: {proxima.titulo}{extra}"),
+                       new_x="LMARGIN", new_y="NEXT")
+    else:
+        fonte(9.5)
+        pdf.cell(0, 5.5, _t("Não informada"), new_x="LMARGIN", new_y="NEXT")
+
+    titulo("Questões que o paciente deseja discutir", nivel=2, espaco=30)
+    if perguntas.strip():
+        texto(perguntas.strip(), 9.5)
+    else:
+        _linhas(pdf, largura, 3)
+
+    titulo("Espaço para o médico", nivel=2, espaco=45)
+    _linhas(pdf, largura, 6)
 
     return bytes(pdf.output())
 
 
-# ---------------------------------------------------------------- gráficos
-def _grafico_semanas(pdf: FPDF, semanas: list[tuple[date, date, int]], largura: float) -> None:
-    alto, eixo_x = 38, 9
-    if pdf.get_y() + alto + eixo_x + 4 > pdf.h - 16:
-        pdf.add_page()
-    x0, y0 = pdf.l_margin + 10, pdf.get_y() + 3
-    w = largura - 10
-    base = y0 + alto
+def _alto_tabela(linhas: int, por_linha: float = 6, extra: float = 22) -> float:
+    """Espaço que a tabela precisa (para não deixar o título sozinho nem partir tabelas curtas)."""
+    return extra + linhas * por_linha + 16
 
-    pdf.set_font("Helvetica", "", 7.5)
-    pdf.set_text_color(*SUAVE)
+
+def _linhas(pdf: FPDF, largura: float, n: int) -> None:
     pdf.set_draw_color(*LINHA)
-    pdf.set_line_width(0.15)
-    for v in (0, 50, 100):
-        y = base - alto * v / 100
-        pdf.line(x0, y, x0 + w, y)
-        pdf.set_xy(pdf.l_margin, y - 2)
-        pdf.cell(9, 4, f"{v}%", align="R")
-    # meta de 80%
-    y80 = base - alto * 0.8
-    pdf.set_draw_color(*SUAVE)
-    pdf.set_dash_pattern(1.2, 1)
-    pdf.line(x0, y80, x0 + w, y80)
-    pdf.set_dash_pattern()
-
-    n = len(semanas)
-    passo = w / n
-    barra = min(passo * 0.62, 18)
-    for i, (ini, fim, pct) in enumerate(semanas):
-        cx = x0 + passo * i + passo / 2
-        h = max(alto * pct / 100, 0.6)
-        pdf.set_fill_color(*(VERDE if pct >= 80 else AMBAR))
-        pdf.rect(cx - barra / 2, base - h, barra, h, style="F", round_corners=("TOP_LEFT", "TOP_RIGHT"), corner_radius=1.2)
-        pdf.set_text_color(*TINTA)
-        pdf.set_font("Helvetica", "B", 8)
-        pdf.set_xy(cx - passo / 2, base - h - 4.5)
-        pdf.cell(passo, 4, f"{pct}%", align="C")
-        pdf.set_text_color(*SUAVE)
-        pdf.set_font("Helvetica", "", 7)
-        pdf.set_xy(cx - passo / 2, base + 1)
-        pdf.cell(passo, 3.5, f"{ini:%d/%m}", align="C")
-        pdf.set_xy(cx - passo / 2, base + 4.2)
-        pdf.cell(passo, 3.5, _t(f"a {fim:%d/%m}"), align="C")
-    # legenda
-    pdf.set_xy(pdf.l_margin, base + eixo_x)
-    _legenda(pdf, [("80% ou mais", VERDE), ("Abaixo de 80%", AMBAR)])
-    pdf.set_text_color(*TINTA)
+    pdf.set_line_width(0.2)
+    for _ in range(n):
+        if pdf.get_y() > pdf.h - 24:
+            break
+        pdf.ln(7.5)
+        pdf.line(pdf.l_margin, pdf.get_y(), pdf.l_margin + largura, pdf.get_y())
+    pdf.ln(2)
 
 
-def _legenda(pdf: FPDF, itens: list[tuple[str, tuple]]) -> None:
-    pdf.set_font("Helvetica", "", 8)
-    pdf.set_text_color(*SUAVE)
-    x, y = pdf.l_margin + 10, pdf.get_y()
-    for nome, cor in itens:
-        pdf.set_fill_color(*cor)
-        pdf.rect(x, y + 1.2, 3, 3, style="F", round_corners=True, corner_radius=0.6)
-        pdf.set_xy(x + 4, y)
-        pdf.cell(pdf.get_string_width(_t(nome)) + 2, 5.5, _t(nome))
-        x = pdf.get_x() + 4
-    pdf.set_xy(pdf.l_margin, y + 6)
-
-
+# ---------------------------------------------------------------- gráficos
 def _grafico_linhas(pdf: FPDF, largura: float, series: list[tuple[str, tuple, list[tuple[datetime, int]]]],
-                    metas: list[int] | None = None, faixa: tuple[int, int] | None = None) -> None:
+                    metas: list[int] | None = None, faixa: tuple[int, int] | None = None,
+                    rotulo_meta: str = "meta", limite: tuple[int, int] | None = None, sufixo: str = "") -> None:
+    series = [s for s in series if s[2]]
+    if not series:
+        return
     alto = 46
     if pdf.get_y() + alto + 16 > pdf.h - 16:
         pdf.add_page()
     x0, y0 = pdf.l_margin + 10, pdf.get_y() + 3
-    w = largura - 10 - 16          # sobra à direita para o nome das linhas
+    w = largura - 10 - 22          # sobra à direita para o nome das linhas
     base = y0 + alto
 
     valores = [v for _, _, pts in series for _, v in pts] + list(metas or []) + list(faixa or [])
@@ -349,6 +448,10 @@ def _grafico_linhas(pdf: FPDF, largura: float, series: list[tuple[str, tuple, li
     passo_y = 10 if vmax - vmin <= 80 else 20 if vmax - vmin <= 200 else 50
     vmin = (int(vmin) // passo_y) * passo_y
     vmax = -(-int(vmax) // passo_y) * passo_y
+    if limite:
+        vmin, vmax = max(vmin, limite[0]), min(vmax, limite[1])
+    if vmax <= vmin:
+        vmax = vmin + passo_y
 
     tempos = [t for _, _, pts in series for t, _ in pts]
     t0, t1 = min(tempos), max(tempos)
@@ -368,7 +471,7 @@ def _grafico_linhas(pdf: FPDF, largura: float, series: list[tuple[str, tuple, li
         pdf.set_font("Helvetica", "", 6.5)
         pdf.set_text_color(*VERDE)
         pdf.set_xy(x0 + 1, py(faixa[1]) + 0.5)
-        pdf.cell(30, 3.5, f"faixa da meta {faixa[0]}-{faixa[1]}")
+        pdf.cell(40, 3.5, f"faixa de referência {faixa[0]}-{faixa[1]}")
     # grade
     pdf.set_font("Helvetica", "", 7.5)
     pdf.set_text_color(*SUAVE)
@@ -378,7 +481,7 @@ def _grafico_linhas(pdf: FPDF, largura: float, series: list[tuple[str, tuple, li
     while v <= vmax:
         pdf.line(x0, py(v), x0 + w, py(v))
         pdf.set_xy(pdf.l_margin, py(v) - 2)
-        pdf.cell(9, 4, str(v), align="R")
+        pdf.cell(9, 4, f"{v}{sufixo}", align="R")
         v += passo_y
     # linhas de meta
     for m in metas or []:
@@ -389,7 +492,7 @@ def _grafico_linhas(pdf: FPDF, largura: float, series: list[tuple[str, tuple, li
         pdf.set_font("Helvetica", "", 6.5)
         pdf.set_fill_color(*BRANCO)
         pdf.set_xy(x0 + w - 13, py(m) - 3.8)
-        pdf.cell(12, 3.3, f"meta {m}", align="R", fill=True)
+        pdf.cell(12, 3.3, f"{rotulo_meta} {m}{sufixo}", align="R", fill=True)
     # datas no eixo x (até 6 marcas)
     dias = sorted({t.date() for t in tempos})
     marcas = dias if len(dias) <= 6 else [dias[round(i * (len(dias) - 1) / 5)] for i in range(6)]
@@ -423,6 +526,6 @@ def _grafico_linhas(pdf: FPDF, largura: float, series: list[tuple[str, tuple, li
     for y, nome, cor in finais:
         pdf.set_text_color(*TINTA)
         pdf.set_xy(x0 + w + 1, y - 2)
-        pdf.cell(15, 4, _t(nome))
+        pdf.cell(21, 4, _t(nome))
     pdf.set_text_color(*TINTA)
     pdf.set_y(base + 7)

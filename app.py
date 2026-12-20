@@ -54,6 +54,7 @@ def main() -> None:
 
     contas, ativa = escolher_conta(usuario)
     repo = obter_repositorio(ativa["id"])
+    repo.autor = usuario["id"]                            # quem registra (rastreabilidade do relatório)
     try:
         perfil = Perfil.de_dict(repo.obter_perfil())
     except Exception as erro:  # banco fora do ar ou tabelas não criadas

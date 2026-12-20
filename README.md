@@ -24,7 +24,9 @@ dosecerta/
 │   ├── 08_sessoes.sql          # "continuar conectado" por 30 dias em cada aparelho
 │   ├── 09_comandos.sql         # comandos do robô: /hoje, /compras e /ajuda
 │   ├── 10_compartilhar.sql     # conta compartilhada: o cuidador entra com o próprio e-mail
-│   └── 11_consultas.sql        # consultas e exames com aviso no Telegram (véspera e no dia)
+│   ├── 11_consultas.sql        # consultas e exames com aviso no Telegram (véspera e no dia)
+│   ├── 12_agua.sql             # água: contador de copos e lembrete pelo Telegram (/agua)
+│   └── 13_rastreio.sql         # quem registrou cada dose e medida (paciente, cuidador, Telegram)
 ├── core/                       # base do sistema
 │   ├── config.py               # constantes, paletas, metas, regras de alerta
 │   ├── tempo.py                # datas e horas no fuso do paciente
@@ -37,12 +39,13 @@ dosecerta/
 ├── services/                   # regras de negócio (sem Streamlit)
 │   ├── agenda.py               # doses do dia, turnos, status, atrasos
 │   ├── estoque.py              # dias restantes e nível de alerta
-│   ├── adesao.py               # adesão dos últimos 30 dias
+│   ├── adesao.py               # adesão do período (dose a dose, com quem registrou)
+│   ├── indicadores.py          # Inteligência de Adesão: adesão, pontualidade e continuidade
 │   ├── alertas.py              # links de WhatsApp e som do alarme
 │   ├── autenticacao.py         # criar conta, entrar, senha com hash (scrypt)
 │   ├── telegram_envio.py       # envia mensagem pelo robô direto do app (código de recuperação)
 │   ├── leitor_receita.py       # lê a foto da receita com o Claude (API da Anthropic)
-│   ├── relatorio_pdf.py        # PDF para o médico (gráficos, adesão por remédio)
+│   ├── relatorio_pdf.py        # Relatório clínico em PDF (6 seções, sem interpretação médica)
 │   ├── sinais.py               # resumo de pressão e glicemia
 │   ├── compras.py              # lista de compras (quantas caixas para 15/30/60 dias)
 │   ├── tratamentos.py          # tratamentos concluídos e "Repetir"
@@ -58,6 +61,7 @@ dosecerta/
     ├── login.py                # entrar / criar conta
     ├── telegram.py             # cartão "Lembretes no Telegram" (tela Rede)
     ├── compartilhar.py         # cartão "Conta compartilhada" (tela Rede)
+    ├── agua.py                 # cartão "Água hoje" (contador de copos e meta)
     ├── consultas.py            # consultas e exames (Relatórios) e aviso na tela Hoje
     ├── hoje.py
     ├── estoque.py
@@ -70,7 +74,7 @@ Regra das camadas: `views` → `services` → `core`; só `data` conversa com o 
 ## 1. Supabase (banco)
 
 1. Crie um projeto em supabase.com.
-2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql`, `04_contas.sql`, `05_telegram.sql`, `06_prazo.sql`, `07_senha.sql`, `08_sessoes.sql`, `09_comandos.sql`, `10_compartilhar.sql` e `11_consultas.sql` (se rodar o 05 de novo, rode o 09 e o 11 logo depois; se rodar o 09, rode o 11 depois).
+2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql`, `04_contas.sql`, `05_telegram.sql`, `06_prazo.sql`, `07_senha.sql`, `08_sessoes.sql`, `09_comandos.sql`, `10_compartilhar.sql`, `11_consultas.sql`, `12_agua.sql` e `13_rastreio.sql` (se rodar o 05 de novo, rode o 09, o 11 e o 12 logo depois; se rodar o 09 ou o 11, rode os seguintes depois; se rodar o 04 de novo, rode o 13 depois).
 3. **Project Settings › API**: copie a **Project URL** e a chave **service_role** (ou a *secret key* `sb_secret_...`).
    Essa chave dá acesso total: ela fica só nos Secrets do Streamlit, nunca no GitHub.
 

@@ -231,6 +231,8 @@ def render(repo, perfil: Perfil) -> None:
              f'<span>{sum(d.tomada for d in lista)} de {len(lista)}</span></div>')
         for d in lista:
             _cartao_dose(repo, d, aplicacoes.get((d.med.id, d.horario)))
+    if total and st.button("Adicionar remédio", icon=":material/add:", width="stretch", key="add_remedio"):
+        novo_medicamento(repo)
 
     if doses:
         _resumo_dia(doses)
@@ -246,8 +248,6 @@ def render(repo, perfil: Perfil) -> None:
         if st.button("Adicionar meu primeiro remédio", type="primary", width="stretch", icon=":material/add:", key="primeiro"):
             novo_medicamento(repo)
 
-    if st.button("Remédio", icon=":material/add:", type="primary", key="fab", help="Adicionar remédio"):
-        novo_medicamento(repo)
     if st.session_state.pop("_abrir_cadastro", False):
         novo_medicamento(repo)
 

@@ -21,8 +21,8 @@ class InfoEstoque:
 
 
 def analisar(m: Medicamento) -> InfoEstoque:
-    uso = m.uso_diario
-    dias = m.estoque // uso if uso else None
+    dia = hoje()
+    dias = m.dias_estoque(dia)                   # segue a frequência (dias alternados, semanal, ciclos…)
     if dias is None:
         nivel = "ok"
     elif dias <= ESTOQUE_DIAS_VERMELHO:
@@ -32,8 +32,7 @@ def analisar(m: Medicamento) -> InfoEstoque:
     else:
         nivel = "ok"
     pct = min(100, round(m.estoque / (m.caixa or 1) * 100))
-    faltam = m.dias_restantes(hoje())
-    if faltam is not None and dias is not None and dias >= faltam:
+    if m.ate and dias is not None and m.estoque >= m.doses_entre(dia, m.ate):
         # tratamento com prazo: a caixa dá até o último dia, então não precisa comprar
         return InfoEstoque(dias=dias, nivel="ok", percentual=pct, texto="Dá até o fim do tratamento")
     if nivel == "ok":

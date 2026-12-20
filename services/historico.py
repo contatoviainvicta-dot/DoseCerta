@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from core.modelos import Medicamento, plural
+from core.modelos import Medicamento, plural, texto_frequencia
 from core.tempo import para_data, para_datetime
 
 TIPOS = {"inicio": "Início", "alteracao": "Alteração", "exclusao": "Exclusão"}
@@ -51,8 +51,17 @@ def resumo_inicio(dados: dict) -> str:
     partes = [f"{_posologia(dados.get('qtd_por_dose', 1), dados.get('unidade', 'comprimido'))} às {hs}"]
     if dados.get("instrucao"):
         partes.append(dados["instrucao"])
+    if dados.get("frequencia", "diaria") != "diaria":
+        partes.append(_freq(dados))
     partes.append(_duracao(para_data(dados["ate"]) if dados.get("ate") else None))
     return " · ".join(partes)
+
+
+def _freq(d) -> str:
+    """Texto da frequência a partir de um dicionário ou de um Medicamento."""
+    g = d.get if isinstance(d, dict) else lambda k, padrao=None: getattr(d, k, padrao)
+    return texto_frequencia(g("frequencia", "diaria") or "diaria", g("intervalo", 1) or 1, g("dias_semana", []) or [],
+                            g("dia_mes"), g("ciclo_uso"), g("ciclo_pausa"))
 
 
 def mudancas(antes: Medicamento, dados: dict) -> list[str]:
@@ -70,6 +79,11 @@ def mudancas(antes: Medicamento, dados: dict) -> list[str]:
         saida.append(f"Horários: {', '.join(sorted(antes.horarios))} → {', '.join(novos)}")
     if (dados.get("instrucao") or "") != (antes.instrucao or ""):
         saida.append(f"Instrução: {antes.instrucao or 'nenhuma'} → {dados.get('instrucao') or 'nenhuma'}")
+    if "frequencia" in dados and _freq(dados) != _freq(antes):
+        saida.append(f"Frequência: {_freq(antes)} → {_freq(dados)}")
+    novo_desde = para_data(dados["desde"]) if dados.get("desde") else None
+    if novo_desde and antes.desde and novo_desde != antes.desde:
+        saida.append(f"Início: {antes.desde:%d/%m/%Y} → {novo_desde:%d/%m/%Y}")
     novo_ate = para_data(dados["ate"]) if dados.get("ate") else None
     if "ate" in dados and novo_ate != antes.ate:
         saida.append(f"Duração: {_duracao(antes.ate)} → {_duracao(novo_ate)}")

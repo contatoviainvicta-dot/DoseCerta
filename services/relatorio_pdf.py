@@ -284,7 +284,8 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
             else:
                 fim = "Uso contínuo"
             r = por_med.get(m.id)
-            posologia = m.por_dose + (f"\n{m.instrucao}" if m.instrucao else "")
+            posologia = m.por_dose + ("" if m.diario else f"\n{m.texto_frequencia}") + \
+                (f"\n{m.instrucao}" if m.instrucao else "")
             t.row([_t(m.nome_completo), _t(posologia), _t(", ".join(m.horarios)), _t(_fmt(m.desde)), _t(fim),
                    f"{r.tomadas}/{r.esperadas}" if r else "-"])
         if not meds:

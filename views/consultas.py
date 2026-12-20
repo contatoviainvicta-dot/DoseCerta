@@ -39,7 +39,7 @@ def aviso_hoje(repo) -> None:
                  f'<p style="margin:0">{e(c.titulo)}{extra}</p>'
                  + (f'<p class="dc-mu" style="margin:0;font-size:.9rem">{e(c.observacao)}</p>' if c.observacao else "")
                  + '</div></div>')
-        if any(c.tipo != "exame" for c in proximas):
+        if any(c.tipo in ("consulta", "retorno") for c in proximas):
             st.button("Relatório para o médico", width="stretch", icon=":material/picture_as_pdf:",
                       key="consulta_relatorio", on_click=_ir_para_relatorios)
 
@@ -47,7 +47,7 @@ def aviso_hoje(repo) -> None:
 def cartao(repo) -> None:
     dia = hoje()
     with st.container(key="card_consultas"):
-        st.subheader("Consultas e exames")
+        st.subheader("Consultas, exames e vacinas")
         todas = _carregar(repo, dia - timedelta(days=DIAS_ANTERIORES))
         if todas is None:
             st.caption("Ainda não configurado: rode o arquivo database/11_consultas.sql no Supabase.")
@@ -55,10 +55,10 @@ def cartao(repo) -> None:
         proximas = [c for c in todas if c.data >= dia]
         anteriores = sorted((c for c in todas if c.data < dia), key=lambda c: c.data, reverse=True)
         if not proximas:
-            st.caption("Nenhum compromisso marcado. Cadastre consultas e exames para receber aviso na véspera.")
+            st.caption("Nenhum compromisso marcado. Cadastre consultas, exames e vacinas para receber aviso na véspera.")
         for c in proximas:
             _item(repo, c, dia)
-        if st.button("Nova consulta ou exame", type="primary", width="stretch", icon=":material/event:",
+        if st.button("Nova consulta, exame ou vacina", type="primary", width="stretch", icon=":material/event:",
                      key="consulta_nova"):
             nova_consulta(repo)
         if anteriores:

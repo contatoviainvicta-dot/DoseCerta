@@ -166,7 +166,7 @@ def _proxima_consulta(repo) -> Consulta | None:
         futuras = [Consulta.de_dict(c) for c in repo.listar_consultas(hoje())]
     except Exception:  # arquivo database/11_consultas.sql ainda não rodado
         return None
-    return next((c for c in futuras if c.tipo != "exame"), None)
+    return next((c for c in futuras if c.tipo in ("consulta", "retorno")), None)
 
 
 def _indicadores(adesao, ind, n: int, perfil: Perfil) -> None:

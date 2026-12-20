@@ -49,7 +49,7 @@ def doses_do_dia(meds: list[Medicamento], tomadas: dict, dia: date, momento: dat
                  recusas: dict | None = None) -> list[Dose]:
     doses = []
     for m in meds:
-        if not m.vigente_em(dia):
+        if not m.programado_em(dia):          # respeita a frequência (alternados, semanal, ciclos…)
             continue
         for h in m.horarios:
             t = tomadas.get((m.id, dia.isoformat(), h))
@@ -70,4 +70,4 @@ def atrasadas(doses: list[Dose]) -> list[Dose]:
 
 
 def esperadas_no_dia(meds: list[Medicamento], dia: date) -> list[tuple[str, str]]:
-    return [(m.id, h) for m in meds if m.vigente_em(para_data(dia)) for h in m.horarios]
+    return [(m.id, h) for m in meds if m.programado_em(para_data(dia)) for h in m.horarios]

@@ -25,6 +25,13 @@ def carregar_exemplo(repo, nome: str = "") -> None:
             "nome": nome_med, "dose": dose, "unidade": un, "qtd_por_dose": 1, "horarios": horarios,
             "instrucao": instr, "estoque": estoque, "caixa": caixa, "desde": inicio,
         }))
+    try:  # remédio semanal precisa do arquivo database/18_calendario.sql
+        meds.append(repo.criar_medicamento({
+            "nome": "Alendronato", "dose": "70mg", "unidade": "comprimido", "qtd_por_dose": 1, "horarios": ["06:30"],
+            "instrucao": "Em jejum, com um copo de água", "estoque": 2, "caixa": 4, "desde": inicio,
+            "frequencia": "semanal", "dias_semana": [inicio.weekday()]}))
+    except Exception:
+        pass
 
     falhas = {(2, "Metformina", "13:00"), (7, "Metformina", "19:30"), (7, "Sinvastatina", "21:00"),
               (10, "Vitamina D", "14:00"), (15, "Metformina", "13:00"), (19, "Sinvastatina", "21:00"),
@@ -34,6 +41,8 @@ def carregar_exemplo(repo, nome: str = "") -> None:
     for i in range(30, -1, -1):
         dia = dia_hoje - timedelta(days=i)
         for m in meds:
+            if not Medicamento.de_dict(m).programado_em(dia):
+                continue
             for h in m["horarios"]:
                 if (i, m["nome"], h) in falhas:
                     continue
@@ -66,6 +75,14 @@ def carregar_exemplo(repo, nome: str = "") -> None:
         repo.registrar_alteracao(next(m["id"] for m in meds if m["nome"] == "Metformina"), "Metformina 850mg",
                                  "alteracao", "Horários: 08:00, 19:30 → 08:00, 13:00, 19:30",
                                  "Orientação do endocrinologista")
+    except Exception:
+        pass
+    try:  # consultas, exames e vacinas (arquivos 11 e 18)
+        for dias, tipo, titulo, hora, local in ((6, "retorno", "Cardiologista Dr. Paulo", "14:30", "Hospital Santa Luzia"),
+                                                (12, "exame", "Exame de sangue (jejum de 8 horas)", "07:30", "Laboratório Central"),
+                                                (18, "vacina", "Vacina da gripe", None, "Posto de saúde")):
+            repo.salvar_consulta(None, {"tipo": tipo, "titulo": titulo, "data": dia_hoje + timedelta(days=dias),
+                                        "hora": hora, "local": local, "observacao": ""})
     except Exception:
         pass
     try:  # diário de sintomas precisa do arquivo database/17_sintomas.sql

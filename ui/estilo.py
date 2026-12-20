@@ -55,16 +55,42 @@ h1,h2,h3{color:var(--ink)}
 
 /* barra de navegação inferior */
 .st-key-nav{position:fixed;bottom:0;left:50%%;transform:translateX(-50%%);width:100%%;max-width:520px;z-index:99;
-  background:var(--card);border-top:var(--bw) solid var(--line);padding:.45rem .45rem calc(.6rem + env(safe-area-inset-bottom));gap:.3rem!important}
+  background:var(--card);border-top:var(--bw) solid var(--line);padding:.45rem .3rem calc(.6rem + env(safe-area-inset-bottom));gap:.15rem!important}
 .st-key-nav [class*="st-key-nav_"]{flex:1 1 0;min-width:0}
 .st-key-nav .stButton{width:100%%}
 .st-key-nav{flex-wrap:nowrap!important}
 .st-key-nav button span[data-has-shortcut]{display:flex!important;flex-direction:column!important;align-items:center;gap:.1rem}
 .st-key-nav .stMarkdownEllipsis p{white-space:nowrap}
 .st-key-nav button{width:100%%;min-height:4rem;border:none!important;background:transparent!important;color:var(--mu)!important;flex-direction:column;gap:0;padding:.3rem .1rem}
-.st-key-nav button p{font-size:14px!important;white-space:nowrap!important}
+.st-key-nav button p{font-size:12px!important;white-space:nowrap!important;letter-spacing:-.2px}
+.st-key-nav button div,.st-key-nav button span{white-space:nowrap!important;max-width:none!important}
 .st-key-nav button[kind=primary]{background:var(--ps)!important;color:var(--p)!important}
 .st-key-nav [data-testid="stIconMaterial"]{font-size:1.7rem}
+
+/* calendário */
+.st-key-cal_topo{flex-wrap:nowrap!important}
+.st-key-cal_topo .stMarkdown{flex:1 1 auto;min-width:0}
+.stApp .cal-mes{margin:0!important;text-align:center;font-weight:700;font-size:clamp(.95rem,4.3vw,1.15rem)!important;color:var(--ink);white-space:nowrap}
+.st-key-cal_topo button{min-height:2.6rem;padding:.2rem .55rem!important}
+.cal-cab{display:flex;margin:.2rem 0 0;padding-bottom:.45rem}.cal-cab span{flex:1 1 0;text-align:center;font-weight:700;color:var(--mu);font-size:.85rem}
+[class*="st-key-cal_sem_"]{flex-wrap:nowrap!important;gap:3px!important}
+.st-key-card_calendario{gap:.35rem!important}
+[class*="st-key-cald_"]{flex:1 1 0!important;min-width:0!important;width:auto!important}
+[class*="st-key-cald_"] .stButton,[class*="st-key-cald_"] button{width:100%%!important}
+[class*="st-key-cald_"] button{min-height:3.3rem;padding:.15rem 0!important;border-radius:12px!important;border:1px solid transparent!important;
+  background:transparent!important;color:var(--ink)!important;box-shadow:none!important}
+[class*="st-key-cald_"] button p{margin:0!important;line-height:1.15!important;font-size:1rem!important;font-weight:700}
+[class*="st-key-cald_"] button p+p{font-size:.68rem!important;font-weight:400;letter-spacing:-1px;white-space:nowrap}
+[class*="st-key-cald_"] [data-testid="stMarkdownContainer"]{display:flex;flex-direction:column;align-items:center}
+[class*="st-key-cald_ok_"] button{background:var(--oks)!important}
+[class*="st-key-cald_falta_"] button{background:var(--bads)!important}
+[class*="st-key-cald_hoje_"] button{border:2px solid var(--p)!important}
+[class*="st-key-cald_sel_"] button{background:var(--p)!important;color:#fff!important}
+[class*="st-key-cald_"][class*="_f_"] button{opacity:.42}
+.cal-amostra{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px}
+.cal-amostra.ok{background:var(--oks)}.cal-amostra.falta{background:var(--bads)}
+.cal-item{display:flex;gap:.6rem;align-items:flex-start;padding:.45rem 0;border-bottom:1px solid var(--line)}
+.stApp .cal-hora{color:var(--p);min-width:3rem}
 
 /* botão flutuante */
 .st-key-fab{position:fixed;right:max(1rem,calc(50vw - 244px));bottom:calc(6.2rem + env(safe-area-inset-bottom));z-index:98;width:auto!important}

@@ -11,10 +11,11 @@ from ui.estilo import aplicar_estilo  # noqa: E402
 from ui.sessao import escolher_conta, sincronizar, trocar_conta  # noqa: E402
 from views.compartilhar import aceitar_codigo, cartao_convite  # noqa: E402
 from ui.vigia import vigia  # noqa: E402
-from views import estoque, hoje, login, rede, relatorios  # noqa: E402
+from views import calendario, estoque, hoje, login, rede, relatorios  # noqa: E402
 
 ABAS = {
     "hoje": ("Hoje", ":material/today:", hoje.render),
+    "calendario": ("Agenda", ":material/calendar_month:", calendario.render),
     "estoque": ("Estoque", ":material/inventory_2:", estoque.render),
     "relatorios": ("Relatórios", ":material/monitoring:", relatorios.render),
     "rede": ("Rede", ":material/diversity_3:", rede.render),

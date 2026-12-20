@@ -1,8 +1,9 @@
 """Modelos de dados usados pelas telas e pelos serviços."""
 from __future__ import annotations
 
+import calendar
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from core.config import META_FREQUENCIA, META_GLICEMIA, META_PRESSAO
 from core.tempo import para_data, para_datetime
@@ -61,6 +62,14 @@ class Medicamento:
     caixa: int = 30
     desde: date | None = None
     ate: date | None = None          # último dia do tratamento; None = uso contínuo
+    # Frequência (prescrição): "diaria" | "intervalo" (a cada N dias) | "semanal" (dias da semana)
+    # | "mensal" (um dia do mês) | "ciclo" (N dias de uso, M dias de pausa). Conta a partir de "desde".
+    frequencia: str = "diaria"
+    intervalo: int = 1               # a cada quantos dias (intervalo): 2 = dias alternados, 15 = quinzenal
+    dias_semana: list[int] = field(default_factory=list)   # 0 = segunda … 6 = domingo (semanal)
+    dia_mes: int | None = None       # 1 a 31 (mensal; nos meses mais curtos, o último dia)
+    ciclo_uso: int | None = None     # dias tomando (ciclo)
+    ciclo_pausa: int | None = None   # dias de pausa (ciclo)
 
     @classmethod
     def de_dict(cls, d: dict) -> "Medicamento":
@@ -71,11 +80,64 @@ class Medicamento:
             estoque=int(d.get("estoque") or 0), caixa=int(d.get("caixa") or 30),
             desde=para_data(d["desde"]) if d.get("desde") else None,
             ate=para_data(d["ate"]) if d.get("ate") else None,
+            frequencia=d.get("frequencia") or "diaria", intervalo=int(d.get("intervalo") or 1),
+            dias_semana=sorted(int(x) for x in (d.get("dias_semana") or [])),
+            dia_mes=int(d["dia_mes"]) if d.get("dia_mes") else None,
+            ciclo_uso=int(d["ciclo_uso"]) if d.get("ciclo_uso") else None,
+            ciclo_pausa=int(d["ciclo_pausa"]) if d.get("ciclo_pausa") is not None and d.get("ciclo_uso") else None,
         )
 
     def vigente_em(self, dia: date) -> bool:
-        """O remédio faz parte da rotina neste dia?"""
+        """O tratamento está em andamento neste dia (entre o início e o término)?"""
         return not (self.desde and self.desde > dia) and not (self.ate and self.ate < dia)
+
+    def programado_em(self, dia: date) -> bool:
+        """Tem dose neste dia, conforme a frequência da prescrição?"""
+        if not self.vigente_em(dia):
+            return False
+        return frequencia_bate(self.frequencia, dia, self.desde, self.intervalo, self.dias_semana, self.dia_mes,
+                               self.ciclo_uso, self.ciclo_pausa)
+
+    @property
+    def diario(self) -> bool:
+        return self.frequencia == "diaria" or (self.frequencia == "intervalo" and self.intervalo <= 1)
+
+    @property
+    def texto_frequencia(self) -> str:
+        return texto_frequencia(self.frequencia, self.intervalo, self.dias_semana, self.dia_mes,
+                                self.ciclo_uso, self.ciclo_pausa)
+
+    def proximo_dia(self, dia: date, limite: int = 400) -> date | None:
+        """Primeiro dia com dose a partir de `dia` (inclusive)."""
+        for i in range(limite):
+            d = dia + timedelta(days=i)
+            if self.ate and d > self.ate:
+                return None
+            if self.programado_em(d):
+                return d
+        return None
+
+    def dias_estoque(self, dia: date, limite: int = 730) -> int | None:
+        """Quantos dias corridos o estoque cobre, a partir de `dia`, seguindo a frequência.
+
+        None = sem horários (não dá para calcular). Todos os dias: estoque ÷ uso do dia."""
+        if not self.uso_no_dia:
+            return None
+        resta = self.estoque
+        for i in range(limite):
+            d = dia + timedelta(days=i)
+            if self.ate and d > self.ate:
+                return limite                          # o estoque dá até o fim do tratamento
+            if self.programado_em(d):
+                if resta < self.uso_no_dia:
+                    return i
+                resta -= self.uso_no_dia
+        return limite
+
+    def doses_entre(self, inicio: date, fim: date) -> int:
+        """Quantas unidades (comprimidos, gotas…) a prescrição usa de `inicio` a `fim`, inclusive."""
+        dias = sum(self.programado_em(inicio + timedelta(days=i)) for i in range((fim - inicio).days + 1))
+        return dias * self.uso_no_dia
 
     def dias_restantes(self, dia: date) -> int | None:
         """Quantos dias de tratamento faltam, contando hoje (None = uso contínuo)."""
@@ -98,8 +160,74 @@ class Medicamento:
         return plural(self.qtd_por_dose, self.unidade)
 
     @property
-    def uso_diario(self) -> int:
+    def uso_no_dia(self) -> int:
+        """Quanto usa em um dia com dose."""
         return len(self.horarios) * self.qtd_por_dose
+
+    @property
+    def uso_diario(self) -> float:
+        """Uso médio por dia, considerando a frequência (todos os dias = uso do dia)."""
+        return self.uso_no_dia * fracao_dias(self.frequencia, self.intervalo, self.dias_semana,
+                                             self.ciclo_uso, self.ciclo_pausa)
+
+
+# ---------------------------------------------------------------- frequência das doses
+FREQUENCIAS = {"diaria": "Todos os dias", "alternados": "Dias alternados", "semanal": "Dias da semana",
+               "quinzenal": "A cada 15 dias", "mensal": "Uma vez por mês", "intervalo": "A cada X dias",
+               "ciclo": "Em ciclos (uso e pausa)"}
+DIAS_SEMANA = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
+DIAS_SEMANA_LONGO = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
+
+
+def frequencia_bate(freq: str, dia: date, desde: date | None, intervalo: int = 1, dias_semana=(),
+                    dia_mes: int | None = None, ciclo_uso: int | None = None, ciclo_pausa: int | None = None) -> bool:
+    if freq == "diaria" or not desde:
+        return True
+    n = (dia - desde).days
+    if n < 0:
+        return False
+    if freq == "intervalo":
+        return n % max(intervalo, 1) == 0
+    if freq == "semanal":
+        return dia.weekday() in (dias_semana or [desde.weekday()])
+    if freq == "mensal":
+        alvo = dia_mes or desde.day
+        return dia.day == min(alvo, calendar.monthrange(dia.year, dia.month)[1])
+    if freq == "ciclo":
+        uso, pausa = max(ciclo_uso or 1, 1), max(ciclo_pausa or 0, 0)
+        return n % (uso + pausa) < uso
+    return True
+
+
+def fracao_dias(freq: str, intervalo: int = 1, dias_semana=(), ciclo_uso: int | None = None,
+                ciclo_pausa: int | None = None) -> float:
+    if freq == "intervalo":
+        return 1 / max(intervalo, 1)
+    if freq == "semanal":
+        return max(len(dias_semana), 1) / 7
+    if freq == "mensal":
+        return 12 / 365
+    if freq == "ciclo":
+        uso = max(ciclo_uso or 1, 1)
+        return uso / (uso + max(ciclo_pausa or 0, 0))
+    return 1.0
+
+
+def texto_frequencia(freq: str, intervalo: int = 1, dias_semana=(), dia_mes: int | None = None,
+                     ciclo_uso: int | None = None, ciclo_pausa: int | None = None) -> str:
+    if freq == "intervalo":
+        return {1: "Todos os dias", 2: "Dias alternados", 7: "Uma vez por semana", 15: "A cada 15 dias"}.get(
+            intervalo, f"A cada {intervalo} dias")
+    if freq == "semanal":
+        dias = list(dias_semana)
+        if len(dias) == 1:
+            return f"Toda {DIAS_SEMANA_LONGO[dias[0]]}" if dias[0] < 5 else f"Todo {DIAS_SEMANA_LONGO[dias[0]]}"
+        return "Toda semana: " + ", ".join(DIAS_SEMANA[d] for d in dias) if dias else "Uma vez por semana"
+    if freq == "mensal":
+        return f"Todo dia {dia_mes} do mês" if dia_mes else "Uma vez por mês"
+    if freq == "ciclo":
+        return f"Ciclos: {ciclo_uso} {'dia' if ciclo_uso == 1 else 'dias'} de uso e {ciclo_pausa or 0} de pausa"
+    return "Todos os dias"
 
 
 @dataclass
@@ -181,7 +309,7 @@ class SinalVital:
         return None
 
 
-TIPOS_CONSULTA = {"consulta": "Consulta", "exame": "Exame", "retorno": "Retorno"}
+TIPOS_CONSULTA = {"consulta": "Consulta", "exame": "Exame", "retorno": "Retorno", "vacina": "Vacina"}
 
 
 @dataclass

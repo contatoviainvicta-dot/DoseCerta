@@ -90,7 +90,7 @@ def contexto(s: Sintoma, meds: list[Medicamento], tomadas: dict, recusas: dict) 
     saida = []
     for dia in sorted({ini.date(), s.inicio.date()}):
         for m in meds:
-            if not m.vigente_em(dia):
+            if not m.programado_em(dia):
                 continue
             for h in m.horarios:
                 hh, mm = map(int, h.split(":"))

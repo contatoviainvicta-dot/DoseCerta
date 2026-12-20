@@ -8,7 +8,8 @@ import streamlit as st
 
 from core.config import (DURACOES_SINTOMA, FUSO, HORARIOS_PADRAO, INSTRUCOES, MOTIVOS_RECUSA, SINTOMAS_COMUNS,
                          UNIDADES)
-from core.modelos import TIPOS_CONSULTA, Consulta, Dose, Medicamento, Perfil
+from core.modelos import (DIAS_SEMANA, FREQUENCIAS, TIPOS_CONSULTA, Consulta, Dose, Medicamento, Perfil,
+                          frequencia_bate, texto_frequencia)
 from core.tempo import agora, hoje
 from services import historico, leitor_receita, sintomas, tratamentos
 
@@ -30,7 +31,7 @@ def _formulario_medicamento(repo, med: Medicamento | None, prefixo: str | None =
     unidade = st.segmented_control("Tipo", UNIDADES, default=med.unidade if med else "comprimido",
                                    key=p + "un", width="stretch")
     atuais = med.horarios if med else []
-    vezes = st.number_input("Quantas vezes por dia?", 1, 6, value=max(1, len(atuais)), key=p + "vezes")
+    vezes = st.number_input("Quantas vezes no dia?", 1, 6, value=max(1, len(atuais)), key=p + "vezes")
     horarios = []
     for i in range(int(vezes)):
         if i % 2 == 0:  # uma linha por par: no celular a ordem continua 1º, 2º, 3º...
@@ -41,19 +42,24 @@ def _formulario_medicamento(repo, med: Medicamento | None, prefixo: str | None =
     opcoes = INSTRUCOES + ([med.instrucao] if med and med.instrucao and med.instrucao not in INSTRUCOES else [])
     instr = st.selectbox("Instrução", opcoes, index=opcoes.index(med.instrucao) if med and med.instrucao in opcoes else None,
                          placeholder="Escolha ou escreva", accept_new_options=True, key=p + "instr")
+    inicio = st.date_input("Começa em", value=med.desde if editando and med.desde else hoje(), format="DD/MM/YYYY",
+                           min_value=min(med.desde if editando and med.desde else hoje(), hoje() - timedelta(days=365)), max_value=hoje() + timedelta(days=365),
+                           key=p + "inicio",
+                           help="A frequência conta a partir deste dia (ex.: dias alternados, ciclos).")
+    freq = _campos_frequencia(med, p, inicio)
     continuo = med is None or med.ate is None
     duracao = st.segmented_control("Por quanto tempo?", ["Uso contínuo", "Por alguns dias"],
                                    default="Uso contínuo" if continuo else "Por alguns dias",
                                    key=p + "dur", width="stretch") or "Uso contínuo"
-    inicio = med.desde if editando and med.desde else hoje()
     ate = None
     if duracao == "Por alguns dias":
         dias_padrao = (med.ate - inicio).days + 1 if med and med.ate and med.ate >= inicio else 7
         dias = st.number_input("Quantos dias de tratamento?", 1, 365, value=min(max(dias_padrao, 1), 365),
                                key=p + "dias")
         ate = inicio + timedelta(days=int(dias) - 1)
-        st.caption(f"Começou em {inicio:%d/%m}. Último dia: **{ate:%d/%m/%Y}**. "
+        st.caption(f"Começa em {inicio:%d/%m}. Último dia: **{ate:%d/%m/%Y}**. "
                    "Depois disso o remédio sai da rotina sozinho.")
+    _previa(freq, inicio, ate)
     c3, c4 = st.columns(2)
     estoque = c3.number_input("Tenho em casa", 0, 9999, value=med.estoque if med else 30, key=p + "est")
     caixa = c4.number_input("Vêm na caixa", 1, 9999, value=med.caixa if med else 30, key=p + "cx")
@@ -71,15 +77,22 @@ def _formulario_medicamento(repo, med: Medicamento | None, prefixo: str | None =
             return
         dados = {"nome": nome.strip(), "dose": dose.strip(), "unidade": unidade or "comprimido",
                  "qtd_por_dose": int(qtd), "horarios": sorted(set(horarios)), "instrucao": (instr or "").strip(),
-                 "estoque": int(estoque), "caixa": int(caixa), "ate": ate}
+                 "estoque": int(estoque), "caixa": int(caixa), "ate": ate, "desde": inicio, **freq}
+        if freq["frequencia"] == "semanal" and not freq["dias_semana"]:
+            st.error("Escolha em quais dias da semana.")
+            return
+        try:
+            _salvar_med(repo, med.id if editando else None, dados)
+        except Exception:  # arquivo database/18_calendario.sql ainda não rodado
+            st.error("Para usar outras frequências, falta rodar o arquivo database/18_calendario.sql no Supabase.")
+            return
         if editando:
-            repo.atualizar_medicamento(med.id, dados)
             st.session_state["_aviso"] = f"{dados['nome']} atualizado"
             if mudou := historico.mudancas(med, dados):
                 historico.registrar(repo, med.id, f"{dados['nome']} {dados['dose']}".strip(), "alteracao",
                                    "\n".join(mudou), motivo)
         else:
-            novo = repo.criar_medicamento({**dados, "desde": hoje()})
+            novo = st.session_state.pop("_med_novo")
             historico.registrar(repo, str(novo["id"]), f"{dados['nome']} {dados['dose']}".strip(), "inicio",
                                historico.resumo_inicio(dados), motivo_inicio)
             st.session_state["_aviso"] = f"{dados['nome']} adicionado à rotina"
@@ -87,6 +100,83 @@ def _formulario_medicamento(repo, med: Medicamento | None, prefixo: str | None =
             st.toast(st.session_state.pop("_aviso"), icon=":material/check_circle:")
             st.rerun(scope="fragment")
         st.rerun()
+
+
+CAMPOS_FREQ = ("frequencia", "intervalo", "dias_semana", "dia_mes", "ciclo_uso", "ciclo_pausa")
+
+
+def _escolha_atual(med: Medicamento | None) -> str:
+    if not med or med.frequencia == "diaria":
+        return "diaria"
+    if med.frequencia == "intervalo":
+        return {1: "diaria", 2: "alternados", 15: "quinzenal"}.get(med.intervalo, "intervalo")
+    return med.frequencia
+
+
+def _campos_frequencia(med: Medicamento | None, p: str, inicio) -> dict:
+    """Pergunta a frequência da prescrição e devolve os campos para salvar."""
+    escolha = st.selectbox("Com que frequência?", list(FREQUENCIAS), format_func=FREQUENCIAS.get,
+                           index=list(FREQUENCIAS).index(_escolha_atual(med)), key=p + "freq")
+    f = {"frequencia": "diaria", "intervalo": 1, "dias_semana": [], "dia_mes": None, "ciclo_uso": None,
+         "ciclo_pausa": None}
+    if escolha in ("alternados", "quinzenal"):
+        f.update(frequencia="intervalo", intervalo=2 if escolha == "alternados" else 15)
+    elif escolha == "intervalo":
+        padrao = med.intervalo if med and med.frequencia == "intervalo" and med.intervalo > 1 else 3
+        n = st.number_input("A cada quantos dias?", 2, 90, value=padrao, key=p + "intervalo")
+        f.update(frequencia="intervalo", intervalo=int(n))
+    elif escolha == "semanal":
+        padrao = med.dias_semana if med and med.frequencia == "semanal" and med.dias_semana else [inicio.weekday()]
+        dias = st.pills("Em quais dias?", list(range(7)), format_func=lambda d: DIAS_SEMANA[d], selection_mode="multi",
+                        default=padrao, key=p + "semana")
+        f.update(frequencia="semanal", dias_semana=sorted(dias or []))
+    elif escolha == "mensal":
+        padrao = med.dia_mes if med and med.dia_mes else inicio.day
+        d = st.number_input("Em que dia do mês?", 1, 31, value=padrao, key=p + "diames",
+                            help="Nos meses que não têm esse dia (ex.: 31), a dose fica no último dia do mês.")
+        f.update(frequencia="mensal", dia_mes=int(d))
+    elif escolha == "ciclo":
+        c1, c2 = st.columns(2)
+        uso = c1.number_input("Dias tomando", 1, 365, value=med.ciclo_uso if med and med.ciclo_uso else 21,
+                              key=p + "ciclo_uso")
+        pausa = c2.number_input("Dias de pausa", 1, 365, value=med.ciclo_pausa if med and med.ciclo_pausa else 7,
+                                key=p + "ciclo_pausa")
+        f.update(frequencia="ciclo", ciclo_uso=int(uso), ciclo_pausa=int(pausa))
+        st.caption("O ciclo recomeça sozinho depois da pausa, a partir do dia de início.")
+    return f
+
+
+def _previa(freq: dict, inicio, ate) -> None:
+    """Mostra os próximos dias com dose, para conferir com a receita."""
+    if freq["frequencia"] == "diaria":
+        return
+    dias, d = [], max(inicio, hoje())
+    while len(dias) < 5 and (d - hoje()).days < 400 and not (ate and d > ate):
+        if frequencia_bate(freq["frequencia"], d, inicio, freq["intervalo"], freq["dias_semana"], freq["dia_mes"],
+                           freq["ciclo_uso"], freq["ciclo_pausa"]):
+            dias.append(f"{DIAS_SEMANA[d.weekday()]} {d:%d/%m}")
+        d += timedelta(days=1)
+    txt = texto_frequencia(freq["frequencia"], freq["intervalo"], freq["dias_semana"], freq["dia_mes"],
+                           freq["ciclo_uso"], freq["ciclo_pausa"])
+    st.info(f"**{txt}.** Próximos dias com dose: " + (", ".join(dias) if dias else "nenhum no período"),
+            icon=":material/event_repeat:")
+
+
+def _salvar_med(repo, med_id: str | None, dados: dict) -> None:
+    """Salva o remédio. Sem o arquivo 18 no Supabase, só dá para salvar "todos os dias"."""
+    try:
+        if med_id:
+            repo.atualizar_medicamento(med_id, dados)
+        else:
+            st.session_state["_med_novo"] = repo.criar_medicamento(dados)
+    except Exception:
+        if dados["frequencia"] != "diaria":
+            raise
+        sem = {k: v for k, v in dados.items() if k not in CAMPOS_FREQ}
+        if med_id:
+            repo.atualizar_medicamento(med_id, sem)
+        else:
+            st.session_state["_med_novo"] = repo.criar_medicamento(sem)
 
 
 def _rotulo(r: leitor_receita.RemedioLido) -> str:
@@ -219,8 +309,9 @@ def _form_consulta(repo, c: Consulta | None) -> None:
     tipos = list(TIPOS_CONSULTA)
     tipo = st.segmented_control("Tipo", tipos, format_func=TIPOS_CONSULTA.get, default=c.tipo if c else "consulta",
                                 key=p + "tipo", width="stretch") or "consulta"
-    exemplo = {"exame": "Ex.: Exame de sangue", "retorno": "Ex.: Retorno com Dr. Paulo"}.get(tipo, "Ex.: Cardiologista, Dr. Paulo")
-    titulo = st.text_input("Com quem ou qual exame", value=c.titulo if c else "", placeholder=exemplo, key=p + "titulo")
+    exemplo = {"exame": "Ex.: Exame de sangue", "retorno": "Ex.: Retorno com Dr. Paulo",
+               "vacina": "Ex.: Vacina da gripe (2ª dose)"}.get(tipo, "Ex.: Cardiologista, Dr. Paulo")
+    titulo = st.text_input("Com quem, qual exame ou vacina", value=c.titulo if c else "", placeholder=exemplo, key=p + "titulo")
     data = st.date_input("Dia", value=c.data if c else hoje() + timedelta(days=7), min_value=hoje(),
                          format="DD/MM/YYYY", key=p + "data")
     sabe_hora = st.toggle("Sei o horário", value=bool(c.hora) if c else True, key=p + "sabe")
@@ -235,21 +326,21 @@ def _form_consulta(repo, c: Consulta | None) -> None:
     st.caption("Com o Telegram conectado, o aviso chega na véspera (a partir das 18h) e no dia, 2 horas antes.")
     if st.button("Salvar", type="primary", width="stretch", icon=":material/save:", key=p + "salvar"):
         if not titulo.strip():
-            st.error("Diga com quem é a consulta ou qual é o exame.")
+            st.error("Diga com quem é a consulta, qual é o exame ou a vacina.")
             return
         repo.salvar_consulta(c.id if c else None, {"tipo": tipo, "titulo": titulo.strip(), "data": data, "hora": hora,
                                                    "local": local.strip(), "observacao": obs.strip()})
-        st.session_state["_aviso"] = f"{TIPOS_CONSULTA[tipo]} salva para {data:%d/%m}" if tipo != "exame" \
-            else f"Exame salvo para {data:%d/%m}"
+        st.session_state["_aviso"] = (f"{TIPOS_CONSULTA[tipo]} {'salvo' if tipo in ('exame', 'retorno') else 'salva'} "
+                                      f"para {data:%d/%m}")
         st.rerun()
 
 
-@st.dialog("Nova consulta ou exame")
+@st.dialog("Nova consulta, exame ou vacina")
 def nova_consulta(repo) -> None:
     _form_consulta(repo, None)
 
 
-@st.dialog("Editar consulta ou exame")
+@st.dialog("Editar compromisso")
 def editar_consulta(repo, c: Consulta) -> None:
     _form_consulta(repo, c)
     st.divider()

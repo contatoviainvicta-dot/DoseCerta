@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from core.modelos import Medicamento, Perfil, plural
 
@@ -41,17 +41,16 @@ def montar_lista(meds: list[Medicamento], dias: int, hoje: date) -> list[ItemCom
     """
     itens = []
     for m in meds:
-        uso = m.uso_diario
-        if not uso or (m.ate and m.ate < hoje):
+        if not m.uso_no_dia or (m.ate and m.ate < hoje):
             continue
-        dias_uso = dias
+        fim = hoje + timedelta(days=dias - 1)
         if m.ate:
-            dias_uso = min(dias, m.dias_restantes(hoje) or 0)
-        faltam = dias_uso * uso - m.estoque
+            fim = min(fim, m.ate)
+        faltam = m.doses_entre(hoje, fim) - m.estoque          # segue a frequência da prescrição
         if faltam <= 0:
             continue
         itens.append(ItemCompra(med=m, faltam=faltam, caixas=math.ceil(faltam / (m.caixa or 1)),
-                                dias_estoque=m.estoque // uso))
+                                dias_estoque=m.dias_estoque(hoje) or 0))
     return sorted(itens, key=lambda i: (i.dias_estoque, i.med.nome))
 
 

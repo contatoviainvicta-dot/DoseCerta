@@ -125,7 +125,7 @@ def render(repo, perfil: Perfil) -> None:
     for m, info in itens:
         with st.container(key=f"est_{info.nivel}_{m.id.replace('-', '')}"):
             html(f'<div class="dc"><p class="dc-nome" style="margin-top:0!important">{e(m.nome_completo)}</p>'
-                 f'<p class="dc-mu" style="margin-bottom:.7rem">{m.estoque} de {m.caixa} na caixa · {m.uso_diario} por dia'
+                 f'<p class="dc-mu" style="margin-bottom:.7rem">{m.estoque} de {m.caixa} na caixa · {_uso(m)}'
                  f'{" · " + e(m.texto_prazo(hoje())) if m.ate else ""}</p>'
                  f'{barra(info.percentual, _COR[info.nivel], fina=True, rotulo="Estoque")}'
                  f'<div style="margin-top:.7rem">{selo(info.texto, info.nivel)}</div></div>')
@@ -145,3 +145,10 @@ def render(repo, perfil: Perfil) -> None:
                 editar_medicamento(repo, m)
 
     _concluidos(repo, meds)
+
+
+def _uso(m) -> str:
+    """Quanto usa: por dia (todos os dias) ou por dia de dose + a frequência."""
+    if m.diario:
+        return f"{m.uso_no_dia} por dia"
+    return f"{m.uso_no_dia} por dia de dose · {m.texto_frequencia.lower()}"

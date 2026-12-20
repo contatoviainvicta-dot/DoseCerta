@@ -18,6 +18,13 @@ ICONES = {
     "calendario": "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2",
     "coracao": "M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10zM3 12h4l2-3 3 6 2-3h7",
     "relogio": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
+    "capsula": "M8.5 20.5a5 5 0 0 1-5-5 5 5 0 0 1 1.5-3.5l7-7a5 5 0 0 1 7 7l-7 7a5 5 0 0 1-3.5 1.5zM8.5 8.5l7 7",
+    "comprimido": "M4 10a8 4.5 0 1 0 16 0a8 4.5 0 1 0-16 0zM4 10v3.5a8 4.5 0 0 0 16 0V10M9 10h6",
+    "seringa": "M18 2l4 4M17 7l-3-3M19 5l-8.5 8.5M15 9l-6 6-4 1 1-4 6-6M5 19l-3 3M9.5 10.5l1 1M7.5 12.5l1 1",
+    "ok_circulo": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.5l2.5 2.5L16 9.5",
+    "adiantado": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l-3 2M16 3.5l2 2",
+    "bloqueio": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8",
+    "pendente": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12h.01M12 12h.01M16 12h.01",
 }
 
 
@@ -33,6 +40,11 @@ def html(conteudo: str) -> None:
 
 def e(texto) -> str:
     return escape(str(texto or ""))
+
+
+def secao(titulo: str, extra: str = "") -> None:
+    """Título de seção dentro de uma tela, com texto auxiliar à direita."""
+    html(f'<div class="dc dc-secao"><h2>{e(titulo)}</h2><span>{e(extra)}</span></div>')
 
 
 def titulo_tela(titulo: str, subtitulo: str = "", extra: str = "") -> None:

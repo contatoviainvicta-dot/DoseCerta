@@ -7,6 +7,7 @@ st.set_page_config(page_title="DoseCerta", page_icon=":material/medication:", la
 from core.modelos import Medicamento, Perfil  # noqa: E402
 from data import obter_repositorio  # noqa: E402
 from services.estoque import precisam_reposicao  # noqa: E402
+from ui.componentes import marca  # noqa: E402
 from ui.estilo import aplicar_estilo  # noqa: E402
 from ui.sessao import escolher_conta, sincronizar, trocar_conta  # noqa: E402
 from views.compartilhar import aceitar_codigo, cartao_convite  # noqa: E402
@@ -66,6 +67,7 @@ def main() -> None:
         st.stop()
 
     aplicar_estilo(perfil)
+    marca()
     if "aba" not in st.session_state:
         st.session_state["aba"] = st.query_params.get("aba", "hoje")
     aba = st.session_state["aba"] if st.session_state["aba"] in ABAS else "hoje"

@@ -33,6 +33,7 @@ class Perfil:
     lembrete_telegram: bool = True
     cuidador_telegram_chat_id: int | None = None
     cuidador_telegram_codigo: str | None = None
+    alergias: list[str] = field(default_factory=list)
 
     @classmethod
     def de_dict(cls, d: dict | None) -> "Perfil":
@@ -76,6 +77,7 @@ class Medicamento:
     injetavel: bool = False
     locais_aplicacao: list[str] = field(default_factory=list)
     rotacao_dias: int | None = None  # não repetir o mesmo local+lado antes de N dias (None = sem aviso)
+    principio_ativo: str = ""        # substância(s), ex.: "losartana + hidroclorotiazida"
 
     @classmethod
     def de_dict(cls, d: dict) -> "Medicamento":
@@ -93,6 +95,7 @@ class Medicamento:
             ciclo_pausa=int(d["ciclo_pausa"]) if d.get("ciclo_pausa") is not None and d.get("ciclo_uso") else None,
             injetavel=bool(d.get("injetavel")), locais_aplicacao=list(d.get("locais_aplicacao") or []),
             rotacao_dias=int(d["rotacao_dias"]) if d.get("rotacao_dias") else None,
+            principio_ativo=d.get("principio_ativo") or "",
         )
 
     def vigente_em(self, dia: date) -> bool:

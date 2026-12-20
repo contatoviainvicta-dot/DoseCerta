@@ -231,6 +231,18 @@ class SupabaseRepo:
     def excluir_sinal(self, sinal_id: str) -> None:
         self._t("sinais_vitais").delete().eq("id", sinal_id).eq("usuario_id", self.uid).execute()
 
+    # ---------- diário de sintomas ----------
+    def listar_sintomas(self, desde: datetime) -> list[dict]:
+        return (self._t("sintomas").select("*").eq("usuario_id", self.uid).gte("inicio", desde.isoformat())
+                .order("inicio", desc=True).limit(500).execute().data)
+
+    def criar_sintoma(self, dados: dict) -> None:
+        self._t("sintomas").insert({**_serial(dados), "usuario_id": self.uid, "registrado_em": agora().isoformat(),
+                                    "registrado_por": self.autor or self.uid, "registrado_via": "app"}).execute()
+
+    def excluir_sintoma(self, sintoma_id: str) -> None:
+        self._t("sintomas").delete().eq("id", sintoma_id).eq("usuario_id", self.uid).execute()
+
     # ---------- água ----------
     def agua_do_dia(self, dia: date) -> int:
         r = (self._t("agua").select("copos").eq("usuario_id", self.uid).eq("dia", dia.isoformat())
@@ -269,6 +281,10 @@ class SupabaseRepo:
         try:
             self._t("agua").delete().eq("usuario_id", self.uid).execute()
         except Exception:  # arquivo 12 ainda não rodado
+            pass
+        try:
+            self._t("sintomas").delete().eq("usuario_id", self.uid).execute()
+        except Exception:  # arquivo 17 ainda não rodado
             pass
         self._t("perfis").upsert({"usuario_id": self.uid, **PERFIL_PADRAO}).execute()
 

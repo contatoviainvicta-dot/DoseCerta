@@ -2,14 +2,15 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import time, timedelta
+from datetime import datetime, time, timedelta
 
 import streamlit as st
 
-from core.config import HORARIOS_PADRAO, INSTRUCOES, MOTIVOS_RECUSA, UNIDADES
+from core.config import (DURACOES_SINTOMA, FUSO, HORARIOS_PADRAO, INSTRUCOES, MOTIVOS_RECUSA, SINTOMAS_COMUNS,
+                         UNIDADES)
 from core.modelos import TIPOS_CONSULTA, Consulta, Dose, Medicamento, Perfil
-from core.tempo import hoje
-from services import historico, leitor_receita, tratamentos
+from core.tempo import agora, hoje
+from services import historico, leitor_receita, sintomas, tratamentos
 
 
 def _hora(txt: str) -> time:
@@ -283,6 +284,54 @@ def recusar_dose(repo, dose: Dose) -> None:
         st.session_state["_aviso"] = "Registrado: dose não tomada"
         for k in ("rec_motivo", "rec_obs"):
             st.session_state.pop(k, None)
+        st.rerun()
+
+
+SINTOMA_CHAVES = ("sin_nome", "sin_outro", "sin_int", "sin_data", "sin_hora", "sin_dur", "sin_meds", "sin_obs")
+
+
+@st.dialog("Registrar sintoma")
+def registrar_sintoma(repo) -> None:
+    st.caption("Anote o que sentiu. O registro aparece no relatório ao lado dos remédios e dos horários das doses, "
+               "sem afirmar que um remédio causou o sintoma.")
+    escolha = st.pills("O que você sentiu?", SINTOMAS_COMUNS + ["Outro"], key="sin_nome")
+    outro = ""
+    if escolha == "Outro":
+        outro = st.text_input("Qual sintoma?", key="sin_outro", max_chars=60, placeholder="Ex.: coceira, falta de ar")
+    intensidade = st.slider("Intensidade", 0, 10, 5, key="sin_int",
+                            help="0 = quase não incomoda · 10 = o pior possível")
+    st.caption("0 = quase não incomoda · 10 = o pior possível")
+    c1, c2 = st.columns(2)
+    agora_ = agora()
+    dia = c1.date_input("Dia", value=agora_.date(), max_value=agora_.date(), format="DD/MM/YYYY", key="sin_data")
+    hora = c2.time_input("Horário", value=agora_.time().replace(second=0, microsecond=0), step=300, key="sin_hora")
+    duracao = st.pills("Quanto tempo durou?", list(DURACOES_SINTOMA), format_func=DURACOES_SINTOMA.get, key="sin_dur")
+    meds = [Medicamento.de_dict(m) for m in repo.medicamentos_desde(dia)]
+    em_uso = sintomas.em_uso(meds, dia)
+    escolhidos = st.multiselect("Remédios em uso nesse dia", em_uso, default=em_uso, key=f"sin_meds_{dia}",
+                                placeholder="Nenhum remédio") if em_uso else []
+    if em_uso:
+        st.caption("Os remédios da rotina nesse dia já vêm marcados. Tire algum se a pessoa não estava usando.")
+    obs = st.text_area("Observações (opcional)", key="sin_obs", max_chars=500,
+                       placeholder="Ex.: começou depois de levantar rápido da cama")
+    if st.button("Salvar sintoma", type="primary", width="stretch", key="sin_salvar"):
+        nome = (outro.strip() if escolha == "Outro" else escolha or "").strip()
+        if not nome:
+            st.error("Escolha ou escreva o sintoma.")
+            return
+        inicio = datetime.combine(dia, hora, FUSO)
+        if inicio > agora_ + timedelta(minutes=5):
+            st.error("O horário não pode ser no futuro.")
+            return
+        try:
+            repo.criar_sintoma(sintomas.dados(nome, intensidade, inicio, duracao or "", obs, escolhidos))
+        except Exception:  # arquivo database/17_sintomas.sql ainda não rodado
+            st.error("Ainda não dá para salvar: falta rodar o arquivo database/17_sintomas.sql no Supabase.")
+            return
+        st.session_state["_aviso"] = f"Sintoma registrado: {nome}"
+        for k in list(st.session_state):
+            if k.startswith(SINTOMA_CHAVES):
+                st.session_state.pop(k, None)
         st.rerun()
 
 

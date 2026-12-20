@@ -4,7 +4,9 @@ from __future__ import annotations
 from datetime import datetime, time, timedelta
 
 from core.config import FUSO
+from core.modelos import Medicamento
 from core.tempo import agora, hoje, minutos
+from services import sintomas
 
 
 def carregar_exemplo(repo, nome: str = "") -> None:
@@ -64,6 +66,17 @@ def carregar_exemplo(repo, nome: str = "") -> None:
         repo.registrar_alteracao(next(m["id"] for m in meds if m["nome"] == "Metformina"), "Metformina 850mg",
                                  "alteracao", "Horários: 08:00, 19:30 → 08:00, 13:00, 19:30",
                                  "Orientação do endocrinologista")
+    except Exception:
+        pass
+    try:  # diário de sintomas precisa do arquivo database/17_sintomas.sql
+        em_uso = sintomas.em_uso([Medicamento.de_dict(m) for m in meds], dia_hoje)
+        for dias, hora, nome_s, intens, dur, obs in (
+                (16, "09:10", "Tontura", 4, "menos_1h", "Ao levantar da cama"),
+                (9, "08:40", "Tontura", 6, "1_6h", "Precisou sentar por alguns minutos"),
+                (9, "21:30", "Náusea", 3, "menos_1h", ""),
+                (3, "15:20", "Dor de cabeça", 5, "1_6h", ""),
+                (2, "08:50", "Tontura", 7, "1_6h", "Mais forte que nas outras vezes")):
+            repo.criar_sintoma(sintomas.dados(nome_s, intens, em(dias, hora), dur, obs, em_uso))
     except Exception:
         pass
     repo.salvar_perfil(nome=nome or "Helena", iniciado_em=inicio, cuidador_nome="Mariana Souza",

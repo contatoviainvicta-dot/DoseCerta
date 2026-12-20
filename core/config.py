@@ -59,3 +59,8 @@ MOTIVOS_RECUSA = ["Efeito colateral", "Passando mal", "Orientação médica", "R
                   "Não quis tomar", "Outro motivo"]
 
 DIAS_RELATORIO = 30
+
+# Diário de sintomas
+SINTOMAS_COMUNS = ["Tontura", "Náusea", "Dor de cabeça", "Sonolência", "Fadiga", "Dor abdominal", "Diarreia"]
+DURACOES_SINTOMA = {"menos_1h": "Menos de 1 hora", "1_6h": "De 1 a 6 horas", "6_24h": "De 6 a 24 horas",
+                    "mais_1d": "Mais de 1 dia", "continua": "Ainda presente"}

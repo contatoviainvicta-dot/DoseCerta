@@ -33,6 +33,7 @@ class MemoriaRepo:
         self.db.setdefault("agua", {})
         self.db.setdefault("recusas", [])
         self.db.setdefault("alteracoes", [])
+        self.db.setdefault("sintomas", [])
 
     # ---------- contas ----------
     def buscar_usuario(self, email: str) -> dict | None:
@@ -240,6 +241,18 @@ class MemoriaRepo:
 
     def excluir_sinal(self, sinal_id: str) -> None:
         self.db["sinais"] = [s for s in self.db["sinais"] if s["id"] != sinal_id]
+
+    # ---------- diário de sintomas ----------
+    def listar_sintomas(self, desde: datetime) -> list[dict]:
+        itens = [dict(s) for s in self.db["sintomas"] if para_datetime(s["inicio"]) >= desde]
+        return sorted(itens, key=lambda s: s["inicio"], reverse=True)
+
+    def criar_sintoma(self, dados: dict) -> None:
+        self.db["sintomas"].append({"id": str(uuid.uuid4()), **_serial(dados), "registrado_em": agora().isoformat(),
+                                    "registrado_por": self.autor, "registrado_via": "app"})
+
+    def excluir_sintoma(self, sintoma_id: str) -> None:
+        self.db["sintomas"] = [s for s in self.db["sintomas"] if s["id"] != sintoma_id]
 
     # ---------- água ----------
     def agua_do_dia(self, dia: date) -> int:

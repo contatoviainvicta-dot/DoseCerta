@@ -9,19 +9,25 @@ import streamlit as st
 
 from core.config import FUSO, DIAS_RELATORIO, META_FREQUENCIA, META_GLICEMIA, META_PRESSAO
 from core.modelos import Consulta, Medicamento, Perfil, SinalVital
-from core.tempo import agora, hoje, quando
-from services import historico, indicadores
+from core.tempo import agora, hoje, para_datetime, quando
+from services import historico, indicadores, sintomas
 from services.adesao import autores_das_doses, calcular
 from services.compartilhar import nome_exibicao
 from services.agenda import carregar_recusas, mapa_tomadas
 from services.relatorio_pdf import Periodo, gerar_pdf
 from ui.componentes import chip, e, html, titulo_tela
+from ui.dialogos import registrar_sintoma
 from views import consultas
 
 
 def _excluir(repo, sinal_id: str) -> None:
     repo.excluir_sinal(sinal_id)
     st.session_state["_aviso"] = "Registro excluído"
+
+
+def _excluir_sintoma(repo, sintoma_id: str) -> None:
+    repo.excluir_sintoma(sintoma_id)
+    st.session_state["_aviso"] = "Sintoma excluído"
 
 
 PERIODOS = {"7 dias": 7, "30 dias": 30, "90 dias": 90}
@@ -44,9 +50,10 @@ def render(repo, perfil: Perfil) -> None:
     n = PERIODOS[escolha]
     inicio = dia - timedelta(days=n)
     meds = [Medicamento.de_dict(m) for m in repo.medicamentos_desde(inicio)]
-    linhas = repo.doses_no_periodo(inicio, dia)
+    linhas = repo.doses_no_periodo(inicio - timedelta(days=1), dia)     # o dia antes: contexto dos sintomas
+    recusas = carregar_recusas(repo, inicio - timedelta(days=1), dia)
     adesao = calcular(meds, mapa_tomadas(linhas), dia, perfil.iniciado_em, n_dias=n, autores=autores_das_doses(linhas),
-                      recusas=carregar_recusas(repo, inicio, dia))
+                      recusas=recusas)
     ind = indicadores.calcular(adesao, n)
     sinais = [SinalVital.de_dict(s) for s in repo.listar_sinais(agora() - timedelta(days=n + 1))]
 
@@ -108,24 +115,31 @@ def render(repo, perfil: Perfil) -> None:
                    f"{META_GLICEMIA[0]} e {META_GLICEMIA[1]}, batimentos em repouso entre {META_FREQUENCIA[0]} e "
                    f"{META_FREQUENCIA[1]}. Siga a meta do seu médico.")
 
+    nomes, responsaveis = _pessoas(repo)
+    lista_sintomas = sintomas.listar(repo, _inicio_dt(inicio))
+    if lista_sintomas:
+        sintomas.com_contexto(lista_sintomas, meds, mapa_tomadas(linhas), recusas)
+    with st.container(key="card_sintomas"):
+        _diario(repo, lista_sintomas, linhas, meds, nomes, n)
+
     with st.container(key="card_pdf"):
         st.subheader("Relatório para o médico")
-        st.caption(f"PDF dos últimos {n} dias, em 6 partes: identificação, resumo e indicadores de adesão, "
-                   "medicamentos (com o histórico de alterações), sinais vitais, ocorrências (recusas e quem registrou "
-                   "cada dose) e espaço para a consulta. "
+        st.caption(f"PDF dos últimos {n} dias, em 7 partes: identificação, resumo e indicadores de adesão, "
+                   "medicamentos (com o histórico de alterações), sinais vitais, diário de sintomas (ao lado das "
+                   "doses), ocorrências (recusas e quem registrou cada dose) e espaço para a consulta. "
                    "Traz só os dados registrados, sem interpretação médica.")
         anotacoes = st.text_area("Observações do paciente ou do cuidador (opcional)", key="anotacoes_pdf",
                                  max_chars=1200, placeholder="Ex.: tontura pela manhã em 3 dias; esqueceu a dose da "
                                                              "noite no fim de semana…")
         perguntas = st.text_area("Perguntas para o médico (opcional)", key="perguntas_pdf", max_chars=800,
                                  placeholder="Ex.: posso tomar a Losartana à noite?")
-        nomes, responsaveis = _pessoas(repo)
         periodo = Periodo(inicio=max(inicio, perfil.iniciado_em) if perfil.iniciado_em else inicio, fim=dia, dias=n)
         st.download_button("Gerar PDF para o Médico", type="primary", width="stretch", icon=":material/picture_as_pdf:",
                            data=gerar_pdf(perfil, meds, adesao, sinais, periodo, anotacoes or "",
                                           perguntas=perguntas or "", responsaveis=responsaveis,
                                           nomes_autores=nomes, proxima=_proxima_consulta(repo),
-                                          alteracoes=historico.listar(repo, desde=_inicio_dt(periodo.inicio))),
+                                          alteracoes=historico.listar(repo, desde=_inicio_dt(periodo.inicio)),
+                                          sintomas=lista_sintomas or []),
                            mime="application/pdf", file_name=f"DoseCerta_relatorio_{dia.isoformat()}.pdf", key="pdf")
 
 
@@ -358,3 +372,79 @@ def _painel(repo, perfil: Perfil, meds, adesao, ind, sinais, n: int, inicio, dia
 
 
 SEMANA = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
+
+
+# ---------------------------------------------------------------- diário de sintomas
+COR_SINTOMA, COR_DOSE = "#F47230", "#257DE0"
+
+
+def _diario(repo, lista, linhas, meds, nomes, n: int) -> None:
+    st.subheader("Diário de sintomas")
+    st.caption("Tontura, náusea, dor de cabeça… Anote o que sentiu, com a intensidade de 0 a 10.")
+    if st.button("Registrar sintoma", icon=":material/add:", width="stretch", key="sintoma_novo"):
+        registrar_sintoma(repo)
+    if lista is None:
+        st.caption("Ainda não configurado: rode o arquivo database/17_sintomas.sql no Supabase.")
+        return
+    if not lista:
+        st.caption(f"Nenhum sintoma registrado nos últimos {n} dias.")
+        return
+
+    html('<div class="dc" style="display:flex;flex-wrap:wrap;gap:.4rem;margin:.3rem 0">' + "".join(
+        chip(f"{r.sintoma} · {r.vezes}x · média {str(r.media).replace('.', ',')}") for r in sintomas.resumo(lista))
+         + '</div>')
+
+    # Linha do tempo: sintomas e doses registradas, lado a lado
+    nomes_med = {m.id: m.nome_completo for m in meds}
+    pontos = [{"Linha": s.sintoma.strip().capitalize(), "Quando": s.inicio.isoformat(), "Intensidade": s.intensidade,
+               "Detalhe": f"Intensidade {s.intensidade}/10 · {s.nome_duracao}"} for s in lista]
+    doses = []
+    for l in linhas:
+        nome = nomes_med.get(str(l["medicamento_id"]))
+        if nome:
+            doses.append({"Linha": nome, "Quando": l["tomado_em"],
+                          "Detalhe": f"Programada {l['horario']} · registrada {quando(para_datetime(l['tomado_em']))}"})
+    ordem = list(dict.fromkeys(p["Linha"] for p in sorted(pontos, key=lambda p: p["Linha"]))) + sorted(set(nomes_med.values()))
+    y = alt.Y("Linha:N", sort=ordem, scale=alt.Scale(domain=ordem),
+              axis=alt.Axis(title=None, labelLimit=130, ticks=False, domain=False, grid=True, gridColor="#EEF2F4"))
+    x = alt.X("Quando:T", axis=alt.Axis(title=None, format="%d/%m", labelAngle=0, tickCount=5, grid=False))
+    dica = [alt.Tooltip("Linha:N", title="O quê"), alt.Tooltip("Quando:T", format="%d/%m %H:%M", title="Quando"),
+            alt.Tooltip("Detalhe:N", title="Detalhe")]
+    camadas = []
+    if doses:
+        camadas.append(alt.Chart(pd.DataFrame(doses)).mark_tick(color=COR_DOSE, thickness=2, size=14, opacity=.85)
+                       .encode(x=x, y=y, tooltip=dica))
+    camadas.append(alt.Chart(pd.DataFrame(pontos)).mark_circle(color=COR_SINTOMA, opacity=.95, stroke="white", strokeWidth=1.5)
+                   .encode(x=x, y=y, size=alt.Size("Intensidade:Q", scale=alt.Scale(domain=[0, 10], range=[40, 420]),
+                                                  legend=None), tooltip=dica))
+    html('<p class="dc" style="margin:.7rem 0 0"><b>Sintomas e medicamentos no período</b></p>')
+    st.altair_chart(alt.layer(*camadas).properties(height=34 * len(ordem) + 30).configure_view(stroke=None),
+                    width="stretch")
+    html(f'<div class="dc dc-legenda"><span><i style="background:{COR_SINTOMA};border-radius:50%"></i>'
+         f'Sintoma (maior = mais intenso)</span><span><i style="background:{COR_DOSE};width:3px;border-radius:1px">'
+         f'</i>Dose registrada</span></div>')
+    st.caption(sintomas.AVISO)
+
+    st.markdown("**Registros**")
+    for i, s in enumerate(lista):
+        if i == 6:
+            st.caption(f"Mais {len(lista) - 6} registros no relatório em PDF.")
+            break
+        c1, c2 = st.columns([5, 1], vertical_alignment="top")
+        meds_txt = ", ".join(s.medicamentos) or "nenhum informado"
+        c1.markdown(
+            f'<div class="dc"><p style="margin:0"><b style="font-size:1.1rem">{e(s.sintoma)}</b> '
+            f'{chip(f"{s.intensidade}/10", "bad" if s.intensidade >= 7 else "wa" if s.intensidade >= 4 else "")}</p>'
+            f'<p class="dc-mu" style="margin:0;font-size:.9rem">{quando(s.inicio)} · duração: {e(s.nome_duracao.lower())}'
+            f' · {e(indicadores.rotulo_autor(s.registrado_por, s.registrado_via, nomes))}</p>'
+            f'<p style="margin:.2rem 0 0;font-size:.9rem">Remédios em uso: {e(meds_txt)}</p>'
+            + (f'<p class="dc-mu" style="margin:.2rem 0 0;font-size:.9rem">{e(s.observacao)}</p>' if s.observacao else "")
+            + '</div>', unsafe_allow_html=True)
+        c2.button("", icon=":material/delete:", key=f"delsin_{s.id}", help="Excluir sintoma",
+                  on_click=_excluir_sintoma, args=(repo, s.id))
+        with st.expander(f"Doses nas {sintomas.HORAS_CONTEXTO} horas antes ({len(s.contexto)})"):
+            if not s.contexto:
+                st.caption("Nenhuma dose programada nesse intervalo.")
+            else:
+                html('<div class="dc" style="font-size:.9rem;line-height:1.45">' +
+                     "".join(f"<div>{e(c.texto)}</div>" for c in s.contexto) + "</div>")

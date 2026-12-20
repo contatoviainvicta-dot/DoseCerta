@@ -15,7 +15,7 @@ from services.alertas import link_whatsapp, msg_atraso
 from services.estoque import analisar
 from services.exemplo import carregar_exemplo
 from ui.componentes import barra, chip, e, html, svg
-from ui.dialogos import novo_medicamento, recusar_dose
+from ui.dialogos import novo_medicamento, recusar_dose, registrar_sintoma
 from ui.sessao import sair
 from views import agua, compartilhar, consultas
 
@@ -104,6 +104,10 @@ def render(repo, perfil: Perfil) -> None:
             _cartao_dose(repo, d)
 
     agua.cartao(repo, perfil)
+
+    if total and st.button("Registrar um sintoma", icon=":material/sick:", width="stretch", key="hoje_sintoma",
+                           help="Tontura, náusea, dor de cabeça… fica no diário de sintomas (tela Relatórios)"):
+        registrar_sintoma(repo)
 
     if not total:
         st.write("")

@@ -1,7 +1,7 @@
 """PDF do Relatório Clínico de acompanhamento (DoseCerta).
 
 Seções: 1. Identificação · 2. Resumo da adesão (com os indicadores) · 3. Medicamentos ·
-4. Sinais vitais · 5. Ocorrências · 6. Observações para a consulta.
+4. Sinais vitais · 5. Diário de sintomas · 6. Ocorrências · 7. Observações para a consulta.
 
 É um documento de dados registrados pelo paciente e pelos cuidadores, organizado para
 facilitar a avaliação do profissional: não traz interpretação nem recomendação médica.
@@ -11,12 +11,12 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from fpdf import FPDF
 from fpdf.fonts import FontFace
 
-from core.config import META_FREQUENCIA, META_GLICEMIA, META_PRESSAO
+from core.config import FUSO as FUSO_PDF, META_FREQUENCIA, META_GLICEMIA, META_PRESSAO
 from core.modelos import Consulta, Medicamento, Perfil, SinalVital
 from core.tempo import agora
 from services import indicadores as ind_mod
@@ -87,7 +87,8 @@ def _diferenca(minutos: int) -> str:
 def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: list[SinalVital],
               periodo: Periodo | None = None, anotacoes: str = "", *, perguntas: str = "",
               responsaveis: list[str] | None = None, nomes_autores: dict[str, str] | None = None,
-              proxima: Consulta | None = None, alteracoes: list | None = None, modo: str = "completo") -> bytes:
+              proxima: Consulta | None = None, alteracoes: list | None = None, modo: str = "completo",
+              sintomas: list | None = None) -> bytes:
     """anotacoes = observações do paciente e cuidador (seção 5); perguntas = questões para o médico (seção 6).
 
     modo="painel" gera só o painel de inteligência: identificação, indicadores, comparação entre
@@ -362,8 +363,11 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
                     linha.cell("Dentro" if s.na_meta else "Fora", style=FontFace(emphasis="" if s.na_meta else "BOLD"))
                 linha.cell(_t(ind_mod.rotulo_autor(s.registrado_por, s.registrado_via, nomes)))
 
-    # ---------- 5. ocorrências ----------
-    titulo("5. Ocorrências", espaco=60,
+    # ---------- 5. diário de sintomas ----------
+    _secao_sintomas(pdf, largura, sintomas or [], adesao, periodo, nomes, titulo, vazio, texto, fonte, tabela)
+
+    # ---------- 6. ocorrências ----------
+    titulo("6. Ocorrências", espaco=60,
            sub="Doses registradas fora da janela de 1 hora, recusas informadas, doses sem registro e quem fez "
                "os registros.")
     if not ind.tem_dados:
@@ -450,8 +454,8 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
     else:
         vazio("Nenhuma observação informada.")
 
-    # ---------- 6. observações para a consulta ----------
-    titulo("6. Observações para a consulta", espaco=70)
+    # ---------- 7. observações para a consulta ----------
+    titulo("7. Observações para a consulta", espaco=70)
     fonte(9, "", SUAVE)
     pdf.cell(42, 5.5, _t("Próxima consulta registrada"))
     if proxima:
@@ -474,6 +478,113 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
     _linhas(pdf, largura, 6)
 
     return bytes(pdf.output())
+
+
+def _secao_sintomas(pdf, largura, sintomas, adesao, periodo, nomes, titulo, vazio, texto, fonte, tabela) -> None:
+    from services.sintomas import AVISO as AVISO_SINTOMAS, HORAS_CONTEXTO, resumo
+    titulo("5. Diário de sintomas", espaco=70,
+           sub=AVISO_SINTOMAS + f" Na tabela, as doses programadas nas {HORAS_CONTEXTO} horas antes de cada sintoma.")
+    if not sintomas:
+        vazio("Nenhum sintoma registrado no período.")
+        return
+    res = resumo(sintomas)
+    with pdf.table(col_widths=(34, 16, 18, 14, 18), line_height=5, padding=1.1,
+                   text_align=("LEFT", "CENTER", "CENTER", "CENTER", "CENTER"), **tabela) as t:
+        fonte(8.5)
+        t.row(["Sintoma", "Registros", _t("Intensidade média"), "Maior", _t("Último registro")])
+        for r in res:
+            t.row([_t(r.sintoma), str(r.vezes), f"{r.media:.1f}".replace(".", ",") + "/10", f"{r.maior}/10",
+                   r.ultimo.strftime("%d/%m/%Y")])
+
+    titulo("Sintomas e medicamentos no período", nivel=2, espaco=70,
+           sub="Círculos: sintomas (maior = mais intenso, número = intensidade). Traços: doses registradas como tomadas.")
+    _linha_tempo(pdf, largura, sintomas, adesao, periodo)
+
+    titulo("Registros de sintomas", nivel=2, espaco=_alto_tabela(min(len(sintomas), 4), 12),
+           sub=f"Os {MAX_OCORRENCIAS} mais recentes de {len(sintomas)}." if len(sintomas) > MAX_OCORRENCIAS else "")
+    titulo_doses = "Doses programadas (dia, horário, medicamento) e registro"
+    with pdf.table(col_widths=(14, 20, 22, 46, 23), line_height=4.2, text_align="LEFT", padding=1, **tabela) as t:
+        fonte(8)
+        t.row(["Data e hora", "Sintoma", "Medicamentos em uso", _t(f"{titulo_doses} nas {HORAS_CONTEXTO} h anteriores"),
+               _t("Observação e registro")])
+        for x in sorted(sintomas, key=lambda x: x.inicio, reverse=True)[:MAX_OCORRENCIAS]:
+            doses = "\n".join(c.texto for c in x.contexto) or "Nenhuma dose programada"
+            obs = (x.observacao + "\n" if x.observacao else "") + "Por: " + ind_mod.rotulo_autor(
+                x.registrado_por, x.registrado_via, nomes)
+            t.row([x.inicio.strftime("%d/%m/%Y\n%H:%M"),
+                   _t(f"{x.sintoma}\nIntensidade {x.intensidade}/10\nDuração: {x.nome_duracao.lower()}"),
+                   _t("\n".join(x.medicamentos) or "-"), _t(doses), _t(obs)])
+
+
+def _linha_tempo(pdf, largura, sintomas, adesao, periodo) -> None:
+    """Uma linha por sintoma e por medicamento, no mesmo eixo de datas."""
+    nomes_s = sorted({s.sintoma.strip().capitalize() for s in sintomas})
+    tomadas = [r for r in adesao.registros if r.tomada]
+    nomes_m = sorted({r.med.nome_completo for r in adesao.registros})
+    linhas = nomes_s + nomes_m
+    passo = 7
+    alto = passo * len(linhas)
+    if pdf.get_y() + alto + 18 > pdf.h - 16:
+        pdf.add_page()
+    x0, y0 = pdf.l_margin + 40, pdf.get_y() + 2
+    w = largura - 42
+    t0 = datetime.combine(periodo.inicio, datetime.min.time())
+    t1 = datetime.combine(periodo.fim, datetime.min.time()) + timedelta(days=1)
+    span = (t1 - t0).total_seconds()
+
+    def px(t):
+        t = t.replace(tzinfo=None)
+        return x0 + w * min(max((t - t0).total_seconds() / span, 0), 1)
+
+    def py(nome):
+        return y0 + passo * linhas.index(nome) + passo / 2
+
+    pdf.set_draw_color(*LINHA)
+    pdf.set_line_width(0.15)
+    for i, nome in enumerate(linhas):
+        y = py(nome)
+        if i == len(nomes_s) and nomes_s:            # separa sintomas de medicamentos
+            pdf.set_draw_color(*SUAVE)
+            pdf.line(pdf.l_margin, y - passo / 2, x0 + w, y - passo / 2)
+            pdf.set_draw_color(*LINHA)
+        pdf.line(x0, y, x0 + w, y)
+        pdf.set_font("Helvetica", "B" if i < len(nomes_s) else "", 7.5)
+        pdf.set_text_color(*TINTA)
+        pdf.set_xy(pdf.l_margin, y - 2)
+        pdf.cell(39, 4, _t(nome)[:30])
+    # datas
+    dias = (periodo.fim - periodo.inicio).days + 1
+    n = min(6, dias)
+    pdf.set_font("Helvetica", "", 7)
+    pdf.set_text_color(*SUAVE)
+    for i in range(n):
+        d = periodo.inicio + timedelta(days=round(i * (dias - 1) / max(n - 1, 1)))
+        x = px(datetime.combine(d, datetime.min.time()) + timedelta(hours=12))
+        pdf.set_draw_color(*LINHA)
+        pdf.line(x, y0, x, y0 + alto)
+        pdf.set_xy(x - 8, y0 + alto + 0.8)
+        pdf.cell(16, 4, f"{d:%d/%m}", align="C")
+    # doses
+    pdf.set_draw_color(*SERIES_IND["adesao"])
+    pdf.set_line_width(0.45)
+    for r in tomadas:
+        x, y = px(r.tomado_em.astimezone(FUSO_PDF)), py(r.med.nome_completo)
+        pdf.line(x, y - 2, x, y + 2)
+    # sintomas
+    for s in sorted(sintomas, key=lambda s: s.intensidade):
+        x, y = px(s.inicio), py(s.sintoma.strip().capitalize())
+        raio = 0.9 + s.intensidade * 0.2
+        pdf.set_fill_color(*SERIES_IND["pontualidade"])
+        pdf.set_draw_color(*BRANCO)
+        pdf.set_line_width(0.3)
+        pdf.circle(x, y, raio, style="FD")
+        if raio >= 1.9:
+            pdf.set_font("Helvetica", "B", 5.5)
+            pdf.set_text_color(*BRANCO)
+            pdf.set_xy(x - 2, y - 1.5)
+            pdf.cell(4, 3, str(s.intensidade), align="C")
+    pdf.set_text_color(*TINTA)
+    pdf.set_y(y0 + alto + 7)
 
 
 def _secoes_painel(pdf, adesao, sinais, nomes, titulo, vazio, texto, fonte, tabela) -> None:

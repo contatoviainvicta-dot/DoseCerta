@@ -288,6 +288,7 @@ revoke execute on function public.tg_agua_comando(bigint, text) from public, ano
 revoke execute on function public.agua_tick() from public, anon, authenticated;
 revoke execute on function public.telegram_processar(jsonb) from public, anon, authenticated;
 revoke execute on function public.tg_comando(bigint, text) from public, anon, authenticated;
+revoke execute on function public.tg_texto_agua(int, int) from public, anon, authenticated;
 
 select cron.schedule('dosecerta-agua', '*/5 * * * *', 'select public.agua_tick()');
 

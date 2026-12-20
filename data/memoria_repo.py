@@ -26,7 +26,7 @@ class MemoriaRepo:
         self._preparar()
 
     def _preparar(self) -> None:
-        self.db.setdefault("perfil", dict(PERFIL_PADRAO))
+        self.db.setdefault("perfil", dict(PERFIL_PADRAO)).setdefault("alergias", [])
         self.db.setdefault("medicamentos", [])
         self.db.setdefault("doses", [])
         self.db.setdefault("sinais", [])

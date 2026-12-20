@@ -1,0 +1,98 @@
+"""Alertas inteligentes para o paciente e os cuidadores.
+
+São apenas informativos: mostram o que os registros indicam, sem sugerir mudança de dose,
+suspensão ou qualquer conduta. A decisão é sempre do médico.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from core.config import ESTOQUE_DIAS_VERMELHO, META_PRESSAO
+from core.modelos import Dose, Medicamento, SinalVital, plural
+from services import indicadores
+from services.adesao import Registro
+from services.estoque import analisar
+
+AVISO = "Alertas informativos. Converse com o médico antes de qualquer mudança no tratamento."
+DIAS_RECORRENCIA = 7        # olha os últimos 7 dias completos
+MIN_RECORRENCIA = 3         # mesmo remédio e horário com atraso ou sem registro 3 vezes ou mais
+DIAS_TERMINO = 2            # tratamento com prazo que termina em até 2 dias
+DIAS_PRESSAO = 7           # medidas de pressão dos últimos 7 dias
+
+
+@dataclass
+class Alerta:
+    tipo: str               # "pendentes" | "recorrente" | "estoque" | "termino" | "pressao"
+    titulo: str
+    detalhe: str
+    nivel: str = "wa"       # "bad" (vermelho) | "wa" (amarelo)
+
+
+def doses_pendentes(doses: list[Dose]) -> Alerta | None:
+    late = [d for d in doses if d.status == "atrasada"]
+    if not late:
+        return None
+    titulo = ("1 dose pendente há mais de 1 hora" if len(late) == 1
+              else f"{len(late)} doses pendentes há mais de 1 hora")
+    return Alerta("pendentes", titulo, ", ".join(f"{d.med.nome_completo} ({d.horario})" for d in late), "bad")
+
+
+def atrasos_recorrentes(registros: list[Registro], hoje_: date) -> list[Alerta]:
+    """Mesmo remédio e horário com atraso (> 1 h) ou sem registro várias vezes na última semana."""
+    desde = hoje_ - timedelta(days=DIAS_RECORRENCIA)
+    contagem: dict[tuple[str, str], list[Registro]] = {}
+    for r in registros:
+        if r.data < desde or r.data >= hoje_:
+            continue
+        if r.sem_registro or (r.tomada and (r.atraso_min or 0) > indicadores.JANELA_MIN):
+            contagem.setdefault((r.med.id, r.horario), []).append(r)
+    alertas = []
+    for (_, horario), regs in sorted(contagem.items(), key=lambda x: (-len(x[1]), x[0][1])):
+        if len(regs) < MIN_RECORRENCIA:
+            continue
+        sem = sum(r.sem_registro for r in regs)
+        partes = []
+        if len(regs) - sem:
+            partes.append(f"{len(regs) - sem} com atraso")
+        if sem:
+            partes.append(f"{sem} sem registro")
+        alertas.append(Alerta("recorrente", f"Atrasos recorrentes: {regs[0].med.nome_completo} das {horario}",
+                              f"{len(regs)} vezes nos últimos {DIAS_RECORRENCIA} dias ({' e '.join(partes)})."))
+    return alertas
+
+
+def termino(meds: list[Medicamento], hoje_: date) -> list[Alerta]:
+    """Remédio acabando (estoque) ou tratamento com prazo terminando."""
+    alertas = []
+    for m in meds:
+        info = analisar(m)
+        if info.dias is not None and info.dias <= ESTOQUE_DIAS_VERMELHO and info.alerta:
+            alertas.append(Alerta("estoque", f"{m.nome_completo} está acabando", info.texto + ".", "bad"))
+        faltam = m.dias_restantes(hoje_)
+        if faltam is not None and 0 <= faltam <= DIAS_TERMINO:
+            quando = "termina hoje" if faltam == 0 else "termina amanhã" if faltam == 1 else f"termina em {faltam} dias"
+            alertas.append(Alerta("termino", f"Tratamento de {m.nome_completo} {quando}",
+                                  f"Último dia cadastrado: {m.ate:%d/%m}."))
+    return alertas
+
+
+def pressao_fora(sinais: list[SinalVital], agora_) -> Alerta | None:
+    """Medidas recentes de pressão fora da referência cadastrada no app."""
+    desde = agora_ - timedelta(days=DIAS_PRESSAO)
+    recentes = [s for s in sinais if s.tipo == "pressao" and s.medido_em >= desde]
+    fora = [s for s in recentes if s.na_meta is False]
+    if not fora:
+        return None
+    ult = max(fora, key=lambda s: s.medido_em)
+    return Alerta("pressao", "Pressão arterial fora da referência",
+                  f"{len(fora)} de {plural(len(recentes), 'medida')} nos últimos {DIAS_PRESSAO} dias fora da referência "
+                  f"(abaixo de {META_PRESSAO[0]}/{META_PRESSAO[1]} mmHg). "
+                  f"Última fora: {ult.valor} em {ult.medido_em:%d/%m às %H:%M}.")
+
+
+def calcular(doses: list[Dose], registros: list[Registro], meds: list[Medicamento], sinais: list[SinalVital],
+             hoje_: date, agora_) -> list[Alerta]:
+    alertas = [doses_pendentes(doses), *atrasos_recorrentes(registros, hoje_), *termino(meds, hoje_),
+               pressao_fora(sinais, agora_)]
+    return [a for a in alertas if a]

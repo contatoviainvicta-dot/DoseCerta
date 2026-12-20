@@ -150,3 +150,104 @@ def quem_registrou(registros: list[Registro], sinais: list, nomes: dict[str, str
     todos = set(doses) | set(medidas)
     return sorted(((q, doses[q], medidas[q]) for q in todos),
                   key=lambda x: (x[0] == "Sem informação", -(x[1] + x[2]), x[0]))
+
+
+# ---------------------------------------------------------------- painel de inteligência
+@dataclass
+class PorMedicamento:
+    nome: str
+    programadas: int
+    registradas: int
+    no_horario: int
+    recusadas: int
+    sem_registro: int
+    atrasadas: int
+
+    @property
+    def adesao(self) -> int | None:
+        return _pct(self.registradas, self.programadas)
+
+    @property
+    def pontualidade(self) -> int | None:
+        return _pct(self.no_horario, self.registradas)
+
+
+def por_medicamento(registros: list[Registro]) -> list[PorMedicamento]:
+    """Uma linha por remédio, da menor para a maior adesão."""
+    grupos: dict[str, list[Registro]] = {}
+    for r in registros:
+        grupos.setdefault(r.med.id, []).append(r)
+    saida = []
+    for regs in grupos.values():
+        feitas = [r for r in regs if r.tomada]
+        saida.append(PorMedicamento(
+            nome=regs[0].med.nome_completo, programadas=len(regs), registradas=len(feitas),
+            no_horario=sum(no_horario(r) for r in feitas), recusadas=sum(r.recusada for r in regs),
+            sem_registro=sum(r.sem_registro for r in regs),
+            atrasadas=sum((r.atraso_min or 0) > JANELA_MIN for r in feitas)))
+    return sorted(saida, key=lambda m: (m.adesao if m.adesao is not None else 101, m.nome))
+
+
+@dataclass
+class PorHorario:
+    horario: str
+    programadas: int
+    atrasadas: int          # registradas mais de 1 hora depois
+    sem_registro: int
+
+    @property
+    def problemas(self) -> int:
+        return self.atrasadas + self.sem_registro
+
+
+def por_horario(registros: list[Registro]) -> list[PorHorario]:
+    """Horários com mais atrasos e doses sem registro (os piores primeiro; só os que têm algum)."""
+    grupos: dict[str, list[Registro]] = {}
+    for r in registros:
+        grupos.setdefault(r.horario, []).append(r)
+    saida = [PorHorario(h, len(regs), sum(r.tomada and (r.atraso_min or 0) > JANELA_MIN for r in regs),
+                        sum(r.sem_registro for r in regs)) for h, regs in grupos.items()]
+    return sorted((x for x in saida if x.problemas), key=lambda x: (-x.problemas, x.horario))
+
+
+@dataclass
+class PorAutor:
+    quem: str
+    doses: int              # doses marcadas como tomadas
+    no_horario: int
+    recusas: int
+    medidas: int
+
+    @property
+    def pontualidade(self) -> int | None:
+        return _pct(self.no_horario, self.doses)
+
+
+def por_autor(registros: list[Registro], sinais: list, nomes: dict[str, str]) -> list[PorAutor]:
+    """Comparação entre os registros do paciente e dos cuidadores."""
+    tabela: dict[str, PorAutor] = {}
+
+    def linha(quem: str) -> PorAutor:
+        return tabela.setdefault(quem, PorAutor(quem, 0, 0, 0, 0))
+
+    for r in registros:
+        if r.tomada:
+            x = linha(rotulo_autor(r.por, r.via, nomes))
+            x.doses += 1
+            x.no_horario += no_horario(r)
+        elif r.recusada:
+            linha(rotulo_autor(r.por, r.via, nomes)).recusas += 1
+    for s in sinais:
+        linha(rotulo_autor(s.registrado_por, s.registrado_via, nomes)).medidas += 1
+    return sorted(tabela.values(), key=lambda a: (a.quem == "Sem informação", -(a.doses + a.recusas + a.medidas)))
+
+
+def nao_registradas_por_dia(registros: list[Registro]) -> list[tuple[date, list[Registro], list[Registro]]]:
+    """[(dia, doses sem registro, doses recusadas)] dos dias que tiveram alguma, do mais recente."""
+    dias: dict[date, tuple[list, list]] = {}
+    for r in registros:
+        if r.sem_registro:
+            dias.setdefault(r.data, ([], []))[0].append(r)
+        elif r.recusada:
+            dias.setdefault(r.data, ([], []))[1].append(r)
+    return [(d, *dias[d]) for d in sorted(dias, reverse=True)]

@@ -4,12 +4,17 @@ from __future__ import annotations
 import streamlit as st
 
 from core.modelos import Dose, Medicamento, Perfil
-from core.tempo import data_extenso, hoje, saudacao
+from datetime import timedelta
+
+from core.modelos import SinalVital
+from core.tempo import agora, data_extenso, hoje, saudacao
+from services import alertas_inteligentes
+from services.adesao import calcular
 from services.agenda import TURNOS, atrasadas, carregar_recusas, doses_do_dia, mapa_tomadas, resumo, turno_de
 from services.alertas import link_whatsapp, msg_atraso
 from services.estoque import analisar
 from services.exemplo import carregar_exemplo
-from ui.componentes import aviso, barra, chip, e, html, svg
+from ui.componentes import barra, chip, e, html, svg
 from ui.dialogos import novo_medicamento, recusar_dose
 from ui.sessao import sair
 from views import agua, compartilhar, consultas
@@ -83,10 +88,8 @@ def render(repo, perfil: Perfil) -> None:
     consultas.aviso_hoje(repo)
 
     late = atrasadas(doses)
+    _alertas(repo, perfil, meds, doses, dia)
     if late:
-        nomes = ", ".join(f"{d.med.nome} ({d.horario})" for d in late)
-        texto = "Dose atrasada há mais de 1 hora" if len(late) == 1 else f"{len(late)} doses atrasadas há mais de 1 hora"
-        aviso(f"{texto}: {nomes}")
         if perfil.tem_cuidador and perfil.alerta_cuidador:
             st.link_button(f"Avisar {perfil.cuidador_primeiro_nome} no WhatsApp", type="primary", width="stretch",
                            url=link_whatsapp(perfil.cuidador_telefone, msg_atraso(perfil, late)), icon=":material/chat:")
@@ -140,3 +143,27 @@ def _cartao_dose(repo, d: Dose) -> None:
 
 def _desfazer_recusa(repo, d: Dose) -> None:
     repo.desfazer_recusa(d.med.id, hoje(), d.horario)
+
+
+def _alertas(repo, perfil: Perfil, meds: list[Medicamento], doses: list[Dose], dia) -> None:
+    """Quadro de alertas informativos (doses pendentes, atrasos recorrentes, remédio acabando, pressão)."""
+    try:
+        ini = dia - timedelta(days=alertas_inteligentes.DIAS_RECORRENCIA)
+        linhas = repo.doses_no_periodo(ini, dia)
+        semana = calcular([Medicamento.de_dict(m) for m in repo.medicamentos_desde(ini)], mapa_tomadas(linhas), dia,
+                          perfil.iniciado_em, n_dias=alertas_inteligentes.DIAS_RECORRENCIA,
+                          recusas=carregar_recusas(repo, ini, dia))
+        sinais = [SinalVital.de_dict(x) for x in
+                  repo.listar_sinais(agora() - timedelta(days=alertas_inteligentes.DIAS_PRESSAO + 1))]
+        lista = alertas_inteligentes.calcular(doses, semana.registros, meds, sinais, dia, agora())
+    except Exception:  # um alerta nunca pode derrubar a tela Hoje
+        lista = alertas_inteligentes.calcular(doses, [], meds, [], dia, agora())
+    if not lista:
+        return
+    icones = {"pendentes": "relogio", "recorrente": "alerta", "estoque": "pilula", "termino": "calendario",
+              "pressao": "coracao"}
+    with st.container(key="card_alertas"):
+        html(f'<div class="dc"><div class="dc-row"><h3 style="margin:0">Alertas</h3>{chip(str(len(lista)), "bad")}</div>' +
+             "".join(f'<div class="dc-alerta {a.nivel}">{svg(icones.get(a.tipo, "alerta"), 24, 2.2)}'
+                     f'<div><p><b>{e(a.titulo)}</b></p><p class="dc-mu">{e(a.detalhe)}</p></div></div>' for a in lista) +
+             f'<p class="dc-mu" style="font-size:.82rem;margin:.6rem 0 0">{e(alertas_inteligentes.AVISO)}</p></div>')

@@ -87,8 +87,12 @@ def _diferenca(minutos: int) -> str:
 def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: list[SinalVital],
               periodo: Periodo | None = None, anotacoes: str = "", *, perguntas: str = "",
               responsaveis: list[str] | None = None, nomes_autores: dict[str, str] | None = None,
-              proxima: Consulta | None = None, alteracoes: list | None = None) -> bytes:
-    """anotacoes = observações do paciente e cuidador (seção 5); perguntas = questões para o médico (seção 6)."""
+              proxima: Consulta | None = None, alteracoes: list | None = None, modo: str = "completo") -> bytes:
+    """anotacoes = observações do paciente e cuidador (seção 5); perguntas = questões para o médico (seção 6).
+
+    modo="painel" gera só o painel de inteligência: identificação, indicadores, comparação entre
+    medicamentos, horários com mais atrasos, doses não registradas e registros paciente x cuidador."""
+    painel = modo == "painel"
     hoje_ = agora().date()
     periodo = periodo or Periodo(hoje_, hoje_, len(adesao.dias))
     ind = ind_mod.calcular(adesao, periodo.dias)
@@ -98,7 +102,7 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
     pdf.paciente = _t(perfil.nome or "Paciente")
     pdf.set_auto_page_break(auto=True, margin=16)
     pdf.set_margins(14, 14, 14)
-    pdf.set_title("Relatório clínico DoseCerta")
+    pdf.set_title("Painel de inteligência DoseCerta" if painel else "Relatório clínico DoseCerta")
     pdf.alias_nb_pages()
     pdf.add_page()
     largura = pdf.epw
@@ -168,7 +172,8 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
     pdf.rect(0, 0, pdf.w, 27, style="F")
     pdf.set_xy(14, 6.5)
     fonte(17, "B", BRANCO)
-    pdf.cell(0, 9, _t("Relatório clínico de acompanhamento"), new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 9, _t("Painel de inteligência de adesão" if painel else "Relatório clínico de acompanhamento"),
+             new_x="LMARGIN", new_y="NEXT")
     pdf.set_x(14)
     fonte(9, "", BRANCO)
     pdf.cell(0, 5, _t("DoseCerta - registros de medicação e sinais vitais"))
@@ -256,6 +261,10 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
                         pior = f"{h} ({q}x)"
                     t.row([_t(r.med.nome_completo), f"{r.tomadas}/{r.esperadas}", _pct(r.percentual), pont,
                            str(r.recusadas), str(r.esquecidas), str(r.atrasadas), _t(pior or "-")])
+
+    if painel:
+        _secoes_painel(pdf, adesao, sinais, nomes, titulo, vazio, texto, fonte, tabela)
+        return bytes(pdf.output())
 
     # ---------- 3. medicamentos ----------
     titulo("3. Medicamentos", "Cadastro atual. Registros = doses marcadas como tomadas / programadas no período.",
@@ -465,6 +474,55 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
     _linhas(pdf, largura, 6)
 
     return bytes(pdf.output())
+
+
+def _secoes_painel(pdf, adesao, sinais, nomes, titulo, vazio, texto, fonte, tabela) -> None:
+    """Seções 3 a 5 do PDF do painel de inteligência."""
+    regs = adesao.registros
+    horarios = ind_mod.por_horario(regs)
+    titulo("3. Horários com mais atrasos e faltas", espaco=_alto_tabela(min(len(horarios), 8)),
+           sub="Por horário cadastrado: doses registradas mais de 1 hora depois e doses sem nenhum registro. "
+               "Só aparecem os horários com alguma ocorrência.")
+    if not horarios:
+        vazio("Nenhum atraso nem dose sem registro no período.")
+    else:
+        with pdf.table(col_widths=(20, 20, 20, 20, 20), line_height=5, padding=1.1, text_align="CENTER", **tabela) as t:
+            fonte(8.5)
+            t.row([_t("Horário"), "Doses programadas", "Com atraso", "Sem registro", "Total de ocorrências"])
+            for h in horarios:
+                t.row([h.horario, str(h.programadas), str(h.atrasadas), str(h.sem_registro), str(h.problemas)])
+
+    dias = ind_mod.nao_registradas_por_dia(regs)
+    titulo("4. Histórico de doses não registradas", espaco=_alto_tabela(min(len(dias), 6), 7),
+           sub="Dias com doses sem registro e, à parte, doses que não foram tomadas com motivo informado (recusas)." +
+               (f" Os {MAX_OCORRENCIAS} dias mais recentes de {len(dias)}." if len(dias) > MAX_OCORRENCIAS else ""))
+    if not dias:
+        vazio("Todas as doses do período tiveram registro.")
+    else:
+        with pdf.table(col_widths=(16, 50, 34), line_height=4.8, text_align="LEFT", padding=1, **tabela) as t:
+            fonte(8.5)
+            t.row(["Data", "Sem registro (horário e medicamento)", "Recusadas (motivo)"])
+            for d, sem, rec in dias[:MAX_OCORRENCIAS]:
+                t.row([f"{d:%d/%m/%Y}",
+                       _t("; ".join(f"{r.horario} {r.med.nome_completo}" for r in sorted(sem, key=lambda r: r.horario)) or "-"),
+                       _t("; ".join(f"{r.horario} {r.med.nome_completo} ({r.recusa})"
+                                    for r in sorted(rec, key=lambda r: r.horario)) or "-")])
+
+    autores = ind_mod.por_autor(regs, sinais, nomes)
+    titulo("5. Registros do paciente e dos cuidadores", espaco=_alto_tabela(len(autores), 6, 26),
+           sub="Quantos registros cada pessoa fez no período. Pontualidade = doses marcadas por ela até 1 hora "
+               "antes ou depois do horário.")
+    if not autores:
+        vazio("Nenhum registro no período.")
+    else:
+        with pdf.table(col_widths=(40, 15, 15, 15, 15), line_height=4.8, padding=1,
+                       text_align=("LEFT", "CENTER", "CENTER", "CENTER", "CENTER"), **tabela) as t:
+            fonte(8.5)
+            t.row(["Quem registrou", "Doses tomadas", "Pontualidade", "Recusas", "Medidas"])
+            for a in autores:
+                t.row([_t(a.quem), str(a.doses), _pct(a.pontualidade), str(a.recusas), str(a.medidas)])
+        if any(a.quem == "Sem informação" for a in autores):
+            texto("Sem informação: registros feitos antes de o app guardar quem registrou.", 8, "", SUAVE, 4)
 
 
 def _alto_tabela(linhas: int, por_linha: float = 6, extra: float = 22) -> float:

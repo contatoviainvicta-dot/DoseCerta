@@ -103,6 +103,9 @@ h1,h2,h3{color:var(--ink)}
 .dc-aviso.ok{background:var(--oks);color:var(--ok)}.dc-aviso.wa{background:var(--was);color:var(--wa)}
 .dc-aviso p{color:inherit!important;margin:0}
 .dc-aviso svg{flex:none}
+.dc-alerta{display:flex;gap:.7rem;align-items:flex-start;padding:.6rem .1rem .6rem .75rem;margin-top:.55rem;border-left:4px solid var(--wa)}
+.dc-alerta.bad{border-left-color:var(--bad)}.dc-alerta.bad svg{color:var(--bad)}.dc-alerta.wa svg{color:var(--wa)}
+.dc-alerta svg{flex:none;margin-top:.1rem}.dc-alerta p{margin:0;line-height:1.35}.dc-alerta .dc-mu{font-size:.9rem}
 .dc-turno{display:flex;align-items:center;gap:.6rem;margin:1.2rem 0 .2rem}
 .stApp .dc-turno h2{font-size:1.3rem!important;margin:0;padding:0}
 .dc-turno svg{color:var(--p)}

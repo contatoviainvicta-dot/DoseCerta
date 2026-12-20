@@ -52,6 +52,7 @@ class Indicadores:
     no_horario: int = 0
     atrasadas: int = 0                 # registradas mais de 1 hora depois
     adiantadas: int = 0                # registradas mais de 1 hora antes
+    recusadas: int = 0                 # a pessoa avisou que não ia tomar (com o motivo)
     dias_completos: int = 0
     dias_sem_registro: int = 0
     maior_sequencia: int = 0           # maior número de dias seguidos com todas as doses
@@ -60,7 +61,7 @@ class Indicadores:
 
     @property
     def sem_registro(self) -> int:
-        return self.programadas - self.registradas
+        return self.programadas - self.registradas - self.recusadas
 
     @property
     def adesao(self) -> int | None:
@@ -116,7 +117,9 @@ def calcular(adesao: Adesao, periodo_dias: int) -> Indicadores:
         no_horario=sum(no_horario(r) for r in feitas),
         atrasadas=sum((r.atraso_min or 0) > JANELA_MIN for r in feitas),
         adiantadas=sum((r.atraso_min or 0) < -JANELA_MIN for r in feitas),
-        dias_completos=adesao.dias_completos, dias_sem_registro=sum(d.feitas == 0 for d in adesao.dias),
+        recusadas=sum(r.recusada for r in regs),
+        dias_completos=adesao.dias_completos,
+        dias_sem_registro=sum(d.feitas == 0 and d.recusadas == 0 for d in adesao.dias),
         diario=periodo_dias <= 7,
     )
     seq = 0
@@ -141,8 +144,8 @@ def rotulo_autor(por: str | None, via: str | None, nomes: dict[str, str]) -> str
 
 
 def quem_registrou(registros: list[Registro], sinais: list, nomes: dict[str, str]) -> list[tuple[str, int, int]]:
-    """[(quem, doses registradas, medidas registradas)], do maior para o menor."""
-    doses = Counter(rotulo_autor(r.por, r.via, nomes) for r in registros if r.tomada)
+    """[(quem, doses registradas (tomadas ou recusadas), medidas registradas)], do maior para o menor."""
+    doses = Counter(rotulo_autor(r.por, r.via, nomes) for r in registros if r.tomada or r.recusada)
     medidas = Counter(rotulo_autor(s.registrado_por, s.registrado_via, nomes) for s in sinais)
     todos = set(doses) | set(medidas)
     return sorted(((q, doses[q], medidas[q]) for q in todos),

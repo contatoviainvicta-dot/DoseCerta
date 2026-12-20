@@ -16,7 +16,7 @@ from datetime import date, datetime
 from fpdf import FPDF
 from fpdf.fonts import FontFace
 
-from core.config import META_GLICEMIA, META_PRESSAO
+from core.config import META_FREQUENCIA, META_GLICEMIA, META_PRESSAO
 from core.modelos import Consulta, Medicamento, Perfil, SinalVital
 from core.tempo import agora
 from services import indicadores as ind_mod
@@ -207,7 +207,7 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
         ("Dias monitorados", str(ind.dias_monitorados), f"de {periodo.dias} dias do período"),
         ("Doses programadas", str(ind.programadas), "conforme os horários cadastrados"),
         ("Doses registradas", str(ind.registradas), "marcadas como tomadas"),
-        ("Doses sem registro", str(ind.sem_registro), "sem marcação de tomada"),
+        ("Doses sem registro", str(ind.sem_registro), "nem tomada, nem recusa informada"),
     ])
     titulo("Indicadores de adesão", nivel=2,
            sub="Calculados apenas com os registros. Pontualidade considera as doses registradas até 1 hora "
@@ -218,6 +218,8 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
         quadros([(ind_mod.NOMES[k], _pct(ind.valor(k)), ind_mod.EXPLICA[k])
                  for k in ("adesao", "pontualidade", "continuidade")], alto=23)
         detalhes = [f"maior sequência de dias completos: {ind.maior_sequencia}"]
+        if ind.recusadas:
+            detalhes.append(f"doses recusadas (com motivo informado): {ind.recusadas}")
         if ind.dias_sem_registro:
             detalhes.append(f"dias sem nenhum registro: {ind.dias_sem_registro}")
         texto(" - ".join(detalhes).capitalize() + ".", 8.5, "", SUAVE, 4.3)
@@ -239,11 +241,11 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
 
         if adesao.por_remedio:
             titulo("Adesão por medicamento", nivel=2, espaco=_alto_tabela(len(adesao.por_remedio), 7))
-            with pdf.table(col_widths=(36, 14, 11, 12, 12, 12, 23), line_height=5, padding=1.1,
-                           text_align=("LEFT", "CENTER", "CENTER", "CENTER", "CENTER", "CENTER", "LEFT"),
+            with pdf.table(col_widths=(33, 14, 11, 12, 11, 11, 11, 21), line_height=5, padding=1.1,
+                           text_align=("LEFT", "CENTER", "CENTER", "CENTER", "CENTER", "CENTER", "CENTER", "LEFT"),
                            **tabela) as t:
                 fonte(8.5)
-                t.row([_t("Medicamento"), "Registradas", _t("Adesão"), "Pontual.", "Sem reg.", "Atrasos",
+                t.row([_t("Medicamento"), "Registradas", _t("Adesão"), "Pontual.", "Recusas", "Sem reg.", "Atrasos",
                        _t("Horário com mais faltas")])
                 for r in adesao.por_remedio:
                     regs = [x for x in adesao.registros if x.med.id == r.med.id and x.tomada]
@@ -253,7 +255,7 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
                         h, q = r.esquecidas_por_horario.most_common(1)[0]
                         pior = f"{h} ({q}x)"
                     t.row([_t(r.med.nome_completo), f"{r.tomadas}/{r.esperadas}", _pct(r.percentual), pont,
-                           str(r.esquecidas), str(r.atrasadas), _t(pior or "-")])
+                           str(r.recusadas), str(r.esquecidas), str(r.atrasadas), _t(pior or "-")])
 
     # ---------- 3. medicamentos ----------
     titulo("3. Medicamentos", "Cadastro atual. Registros = doses marcadas como tomadas / programadas no período.",
@@ -282,8 +284,9 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
     titulo("4. Sinais vitais", espaco=100,
            sub=f"Medidas registradas no período. Referências gerais usadas no app (não substituem a meta "
                f"definida pelo médico): pressão abaixo de {META_PRESSAO[0]}/{META_PRESSAO[1]} mmHg; "
-               f"glicemia entre {META_GLICEMIA[0]} e {META_GLICEMIA[1]} mg/dL.")
-    resumos = [r for r in (resumir(sinais, "pressao"), resumir(sinais, "glicemia")) if r]
+               f"glicemia entre {META_GLICEMIA[0]} e {META_GLICEMIA[1]} mg/dL; frequência cardíaca em repouso "
+               f"entre {META_FREQUENCIA[0]} e {META_FREQUENCIA[1]} bpm. Peso sem referência.")
+    resumos = [r for r in (resumir(sinais, t) for t in ("pressao", "glicemia", "frequencia", "peso")) if r]
     if not resumos:
         vazio("Nenhuma medida registrada no período.")
     else:
@@ -292,10 +295,13 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
             fonte(9)
             t.row(["Medida", "Quantidade", _t("Média"), "Menor", "Maior", _t("Dentro da ref.")])
             for r in resumos:
-                t.row([_t(f"{r.nome} ({r.unidade})"), str(r.medidas), r.media, r.menor, r.maior, f"{r.na_meta}%"])
+                t.row([_t(f"{r.nome} ({r.unidade})"), str(r.medidas), r.media, r.menor, r.maior,
+                       "-" if r.na_meta is None else f"{r.na_meta}%"])
 
         pressao = sorted((s for s in sinais if s.tipo == "pressao"), key=lambda s: s.medido_em)
         glicemia = sorted((s for s in sinais if s.tipo == "glicemia"), key=lambda s: s.medido_em)
+        frequencia = sorted((s for s in sinais if s.tipo == "frequencia"), key=lambda s: s.medido_em)
+        peso = sorted((s for s in sinais if s.tipo == "peso"), key=lambda s: s.medido_em)
         if pressao:
             titulo("Pressão arterial (mmHg)", nivel=2, espaco=75)
             _grafico_linhas(pdf, largura, [("Máxima", SERIE_MAX, [(s.medido_em, s.valor1) for s in pressao]),
@@ -305,6 +311,13 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
             titulo("Glicemia (mg/dL)", nivel=2, espaco=75)
             _grafico_linhas(pdf, largura, [("Glicemia", SERIE_MIN, [(s.medido_em, s.valor1) for s in glicemia])],
                             faixa=META_GLICEMIA)
+        if frequencia:
+            titulo("Frequência cardíaca (bpm)", nivel=2, espaco=75)
+            _grafico_linhas(pdf, largura, [("Frequência", SERIE_MAX, [(s.medido_em, s.valor1) for s in frequencia])],
+                            faixa=META_FREQUENCIA)
+        if peso:
+            titulo("Peso (kg)", nivel=2, espaco=75)
+            _grafico_linhas(pdf, largura, [("Peso", SERIE_MIN, [(s.medido_em, s.numero) for s in peso])], folga_min=1)
 
         titulo("Medidas registradas", nivel=2, sub=f"As {MAX_MEDIDAS} mais recentes." if len(sinais) > MAX_MEDIDAS else "")
         with pdf.table(col_widths=(22, 15, 20, 18, 25), line_height=4.8, text_align="LEFT", padding=1,
@@ -316,25 +329,44 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
                 linha.cell(_t(s.medido_em.strftime("%d/%m/%Y %H:%M")))
                 linha.cell(_t(s.nome))
                 linha.cell(_t(f"{s.valor} {s.unidade}"))
-                linha.cell("Dentro" if s.na_meta else "Fora",
-                           style=FontFace(emphasis="" if s.na_meta else "BOLD"))
+                if s.na_meta is None:
+                    linha.cell("-")
+                else:
+                    linha.cell("Dentro" if s.na_meta else "Fora", style=FontFace(emphasis="" if s.na_meta else "BOLD"))
                 linha.cell(_t(ind_mod.rotulo_autor(s.registrado_por, s.registrado_via, nomes)))
 
     # ---------- 5. ocorrências ----------
     titulo("5. Ocorrências", espaco=60,
-           sub="Doses registradas fora da janela de 1 hora, doses sem registro e quem fez os registros.")
+           sub="Doses registradas fora da janela de 1 hora, recusas informadas, doses sem registro e quem fez "
+               "os registros.")
     if not ind.tem_dados:
         vazio("Sem doses programadas no período.")
     else:
         fora = sorted((r for r in adesao.registros if r.tomada and not ind_mod.no_horario(r)),
                       key=lambda r: (r.data, r.horario), reverse=True)
-        sem = sorted((r for r in adesao.registros if not r.tomada), key=lambda r: (r.data, r.horario), reverse=True)
+        sem = sorted((r for r in adesao.registros if r.sem_registro), key=lambda r: (r.data, r.horario), reverse=True)
+        recusas = sorted((r for r in adesao.registros if r.recusada), key=lambda r: (r.data, r.horario), reverse=True)
         quadros([
             ("Registradas com atraso", str(ind.atrasadas), "mais de 1 hora depois do horário"),
             ("Registradas adiantadas", str(ind.adiantadas), "mais de 1 hora antes do horário"),
-            ("Sem registro", str(ind.sem_registro), "doses programadas não marcadas"),
-            ("Dias sem registro", str(ind.dias_sem_registro), "nenhuma dose marcada no dia"),
+            ("Recusadas", str(ind.recusadas), "não tomadas, com motivo informado"),
+            ("Sem registro", str(ind.sem_registro), "nenhuma marcação na dose"),
         ], alto=21)
+        if ind.dias_sem_registro:
+            texto(f"Dias sem nenhum registro de dose: {ind.dias_sem_registro}.", 8.5, "", SUAVE, 4.3)
+
+        titulo("Recusas informadas", nivel=2, espaco=_alto_tabela(min(len(recusas), 6)),
+               sub=f"As {MAX_OCORRENCIAS} mais recentes de {len(recusas)}." if len(recusas) > MAX_OCORRENCIAS else "")
+        if not recusas:
+            vazio("Nenhuma no período.")
+        else:
+            with pdf.table(col_widths=(16, 12, 28, 20, 34, 24), line_height=4.8, text_align="LEFT", padding=1,
+                           **tabela) as t:
+                fonte(8.5)
+                t.row(["Data", _t("Horário"), "Medicamento", "Motivo", _t("Observação"), "Registrado por"])
+                for r in recusas[:MAX_OCORRENCIAS]:
+                    t.row([f"{r.data:%d/%m/%Y}", r.horario, _t(r.med.nome_completo), _t(r.recusa),
+                           _t(r.recusa_obs or "-"), _t(ind_mod.rotulo_autor(r.por, r.via, nomes))])
 
         titulo("Doses registradas fora do horário", nivel=2, espaco=_alto_tabela(min(len(fora), 6)),
                sub=f"As {MAX_OCORRENCIAS} mais recentes de {len(fora)}." if len(fora) > MAX_OCORRENCIAS else "")
@@ -430,7 +462,8 @@ def _linhas(pdf: FPDF, largura: float, n: int) -> None:
 # ---------------------------------------------------------------- gráficos
 def _grafico_linhas(pdf: FPDF, largura: float, series: list[tuple[str, tuple, list[tuple[datetime, int]]]],
                     metas: list[int] | None = None, faixa: tuple[int, int] | None = None,
-                    rotulo_meta: str = "meta", limite: tuple[int, int] | None = None, sufixo: str = "") -> None:
+                    rotulo_meta: str = "meta", limite: tuple[int, int] | None = None, sufixo: str = "",
+                    folga_min: float = 5) -> None:
     series = [s for s in series if s[2]]
     if not series:
         return
@@ -443,9 +476,11 @@ def _grafico_linhas(pdf: FPDF, largura: float, series: list[tuple[str, tuple, li
 
     valores = [v for _, _, pts in series for _, v in pts] + list(metas or []) + list(faixa or [])
     vmin, vmax = min(valores), max(valores)
-    folga = max((vmax - vmin) * 0.12, 5)
+    folga = max((vmax - vmin) * 0.12, folga_min)
     vmin, vmax = max(vmin - folga, 0), vmax + folga
-    passo_y = 10 if vmax - vmin <= 80 else 20 if vmax - vmin <= 200 else 50
+    faixa_y = vmax - vmin
+    passo_y = (1 if faixa_y <= 8 else 2 if faixa_y <= 20 else 5 if faixa_y <= 40 else
+               10 if faixa_y <= 80 else 20 if faixa_y <= 200 else 50)
     vmin = (int(vmin) // passo_y) * passo_y
     vmax = -(-int(vmax) // passo_y) * passo_y
     if limite:

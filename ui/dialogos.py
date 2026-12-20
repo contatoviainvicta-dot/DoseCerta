@@ -6,8 +6,8 @@ from datetime import time, timedelta
 
 import streamlit as st
 
-from core.config import HORARIOS_PADRAO, INSTRUCOES, UNIDADES
-from core.modelos import TIPOS_CONSULTA, Consulta, Medicamento, Perfil
+from core.config import HORARIOS_PADRAO, INSTRUCOES, MOTIVOS_RECUSA, UNIDADES
+from core.modelos import TIPOS_CONSULTA, Consulta, Dose, Medicamento, Perfil
 from core.tempo import hoje
 from services import leitor_receita, tratamentos
 
@@ -235,6 +235,32 @@ def editar_consulta(repo, c: Consulta) -> None:
                 repo.excluir_consulta(c.id)
                 st.session_state["_aviso"] = "Compromisso apagado"
                 st.rerun()
+
+
+@st.dialog("Não vou tomar esta dose")
+def recusar_dose(repo, dose: Dose) -> None:
+    st.markdown(f"**{dose.med.nome_completo}** · {dose.horario}")
+    st.caption("A dose fica registrada como não tomada, com o motivo. O lembrete para e o motivo aparece "
+               "no relatório para o médico.")
+    motivo = st.radio("Por quê?", MOTIVOS_RECUSA, index=None, key="rec_motivo")
+    obs = st.text_input("Quer explicar? (opcional)", key="rec_obs", max_chars=300,
+                        placeholder="Ex.: enjoo forte depois do café")
+    if st.button("Registrar que não vou tomar", type="primary", width="stretch", key="rec_salvar"):
+        if not motivo:
+            st.error("Escolha o motivo.")
+            return
+        if motivo == "Outro motivo" and not obs.strip():
+            st.error("Conte qual foi o motivo.")
+            return
+        try:
+            repo.recusar_dose(dose.med.id, hoje(), dose.horario, motivo, obs.strip())
+        except Exception:  # arquivo database/14_recusas_sinais.sql ainda não rodado
+            st.error("Ainda não dá para registrar: falta rodar o arquivo database/14_recusas_sinais.sql no Supabase.")
+            return
+        st.session_state["_aviso"] = "Registrado: dose não tomada"
+        for k in ("rec_motivo", "rec_obs"):
+            st.session_state.pop(k, None)
+        st.rerun()
 
 
 @st.dialog("Cuidador")

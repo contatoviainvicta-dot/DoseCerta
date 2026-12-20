@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
-from core.config import META_GLICEMIA, META_PRESSAO
+from core.config import META_FREQUENCIA, META_GLICEMIA, META_PRESSAO
 from core.tempo import para_data, para_datetime
 
 
@@ -107,7 +107,8 @@ class Dose:
     med: Medicamento
     horario: str
     tomado_em: datetime | None
-    status: str  # "tomada" | "pendente" | "agora" | "atrasada"
+    status: str  # "tomada" | "recusada" | "pendente" | "agora" | "atrasada"
+    recusa: str | None = None        # motivo, quando a pessoa avisou que não vai tomar
 
     @property
     def chave(self) -> str:
@@ -117,11 +118,24 @@ class Dose:
     def tomada(self) -> bool:
         return self.tomado_em is not None
 
+    @property
+    def recusada(self) -> bool:
+        return self.recusa is not None and not self.tomada
+
+
+# tipo -> (nome, unidade). O peso é guardado em décimos de kg (72,5 kg = 725).
+TIPOS_SINAL = {"pressao": ("Pressão", "mmHg"), "glicemia": ("Glicemia", "mg/dL"),
+               "frequencia": ("Frequência cardíaca", "bpm"), "peso": ("Peso", "kg")}
+
+
+def kg(decimos: int) -> str:
+    return f"{decimos / 10:.1f}".replace(".", ",")
+
 
 @dataclass
 class SinalVital:
     id: str
-    tipo: str  # "pressao" | "glicemia"
+    tipo: str  # "pressao" | "glicemia" | "frequencia" | "peso"
     valor1: int
     valor2: int | None
     medido_em: datetime
@@ -138,21 +152,33 @@ class SinalVital:
 
     @property
     def nome(self) -> str:
-        return "Pressão" if self.tipo == "pressao" else "Glicemia"
+        return TIPOS_SINAL.get(self.tipo, (self.tipo, ""))[0]
 
     @property
     def valor(self) -> str:
-        return f"{self.valor1} / {self.valor2}" if self.tipo == "pressao" else str(self.valor1)
+        if self.tipo == "pressao":
+            return f"{self.valor1} / {self.valor2}"
+        return kg(self.valor1) if self.tipo == "peso" else str(self.valor1)
+
+    @property
+    def numero(self) -> float:
+        """Valor para gráficos (peso em kg)."""
+        return self.valor1 / 10 if self.tipo == "peso" else self.valor1
 
     @property
     def unidade(self) -> str:
-        return "mmHg" if self.tipo == "pressao" else "mg/dL"
+        return TIPOS_SINAL.get(self.tipo, ("", ""))[1]
 
     @property
-    def na_meta(self) -> bool:
+    def na_meta(self) -> bool | None:
+        """Dentro da referência geral? None = medida sem referência (peso)."""
         if self.tipo == "pressao":
             return self.valor1 < META_PRESSAO[0] and (self.valor2 or 0) < META_PRESSAO[1]
-        return META_GLICEMIA[0] <= self.valor1 <= META_GLICEMIA[1]
+        if self.tipo == "glicemia":
+            return META_GLICEMIA[0] <= self.valor1 <= META_GLICEMIA[1]
+        if self.tipo == "frequencia":
+            return META_FREQUENCIA[0] <= self.valor1 <= META_FREQUENCIA[1]
+        return None
 
 
 TIPOS_CONSULTA = {"consulta": "Consulta", "exame": "Exame", "retorno": "Retorno"}

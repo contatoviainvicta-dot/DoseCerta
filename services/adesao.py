@@ -16,6 +16,7 @@ class DiaAdesao:
     data: date
     esperadas: int
     feitas: int
+    recusadas: int = 0
 
     @property
     def completo(self) -> bool:
@@ -32,10 +33,20 @@ class Registro:
     atraso_min: int | None = None          # negativo = registrada antes do horário
     por: str | None = None                 # id de quem registrou (None = sem informação)
     via: str | None = None                 # "app" | "telegram"
+    recusa: str | None = None              # motivo, se a pessoa avisou que não ia tomar
+    recusa_obs: str = ""
 
     @property
     def tomada(self) -> bool:
         return self.tomado_em is not None
+
+    @property
+    def recusada(self) -> bool:
+        return self.recusa is not None and not self.tomada
+
+    @property
+    def sem_registro(self) -> bool:
+        return not self.tomada and not self.recusada
 
 
 @dataclass
@@ -44,12 +55,14 @@ class AdesaoRemedio:
     med: Medicamento
     esperadas: int = 0
     tomadas: int = 0
+    recusadas: int = 0
     atrasadas: int = 0              # tomadas com mais de 1 hora de atraso
     esquecidas_por_horario: Counter = field(default_factory=Counter)
 
     @property
     def esquecidas(self) -> int:
-        return self.esperadas - self.tomadas
+        """Doses sem nenhum registro (nem tomada, nem recusa)."""
+        return self.esperadas - self.tomadas - self.recusadas
 
     @property
     def percentual(self) -> int | None:
@@ -79,8 +92,12 @@ class Adesao:
         return sum(d.feitas for d in self.dias)
 
     @property
+    def recusadas(self) -> int:
+        return sum(d.recusadas for d in self.dias)
+
+    @property
     def esquecidas(self) -> int:
-        return sum(d.esperadas - d.feitas for d in self.dias)
+        return sum(d.esperadas - d.feitas - d.recusadas for d in self.dias)
 
     def por_semana(self) -> list[tuple[date, date, int]]:
         """Blocos de 7 dias (do mais antigo ao mais recente): início, fim e % de doses tomadas."""
@@ -115,13 +132,14 @@ def autores_das_doses(linhas: list[dict]) -> dict[tuple[str, str, str], tuple[st
 
 
 def calcular(meds: list[Medicamento], tomadas: dict, hoje: date, iniciado_em: date | None,
-             n_dias: int = DIAS_RELATORIO, autores: dict | None = None) -> Adesao:
+             n_dias: int = DIAS_RELATORIO, autores: dict | None = None, recusas: dict | None = None) -> Adesao:
     """Considera só dias completos (até ontem) e a partir do início do uso do app."""
     por_med = {m.id: AdesaoRemedio(m) for m in meds}
     dias, falhas, horarios = [], Counter(), Counter()
     atrasadas = 0
     registros: list[Registro] = []
     autores = autores or {}
+    recusas = recusas or {}
     for i in range(n_dias, 0, -1):
         dia = hoje - timedelta(days=i)
         if iniciado_em and dia < iniciado_em:
@@ -129,7 +147,7 @@ def calcular(meds: list[Medicamento], tomadas: dict, hoje: date, iniciado_em: da
         esperadas = esperadas_no_dia(meds, dia)
         if not esperadas:
             continue
-        feitas = 0
+        feitas = recusadas = 0
         for med_id, h in esperadas:
             r = por_med[med_id]
             r.esperadas += 1
@@ -137,18 +155,25 @@ def calcular(meds: list[Medicamento], tomadas: dict, hoje: date, iniciado_em: da
             t = tomadas.get(chave)
             atraso = _atraso_min(dia, h, t) if t else None
             por, via = autores.get(chave, (None, None))
-            registros.append(Registro(dia, h, r.med, t, atraso, por, via))
+            rec = None if t else recusas.get(chave)
+            if rec:
+                por, via = (str(rec["registrado_por"]) if rec.get("registrado_por") else None), rec.get("registrado_via")
+            registros.append(Registro(dia, h, r.med, t, atraso, por, via,
+                                      rec["motivo"] if rec else None, (rec or {}).get("observacao") or ""))
             if t:
                 feitas += 1
                 r.tomadas += 1
                 if atraso > ATRASO_AVISO_MIN:
                     r.atrasadas += 1
                     atrasadas += 1
+            elif rec:
+                recusadas += 1
+                r.recusadas += 1
             else:
                 falhas[r.med.nome] += 1
                 horarios[h] += 1
                 r.esquecidas_por_horario[h] += 1
-        dias.append(DiaAdesao(dia, len(esperadas), feitas))
+        dias.append(DiaAdesao(dia, len(esperadas), feitas, recusadas))
     total = sum(d.esperadas for d in dias)
     pct = round(sum(d.feitas for d in dias) / total * 100) if total else None
     lista = sorted((r for r in por_med.values() if r.esperadas),

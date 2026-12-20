@@ -54,5 +54,8 @@ AGUA_HORAS = (8, 20)
 # Metas gerais (o médico pode definir outras)
 META_PRESSAO = (140, 90)        # abaixo de 140 / 90 mmHg
 META_GLICEMIA = (70, 130)       # entre 70 e 130 mg/dL
+META_FREQUENCIA = (50, 100)     # entre 50 e 100 bpm, em repouso
+MOTIVOS_RECUSA = ["Efeito colateral", "Passando mal", "Orientação médica", "Remédio acabou",
+                  "Não quis tomar", "Outro motivo"]
 
 DIAS_RELATORIO = 30

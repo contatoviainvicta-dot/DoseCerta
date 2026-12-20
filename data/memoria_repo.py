@@ -31,6 +31,7 @@ class MemoriaRepo:
         self.db.setdefault("sinais", [])
         self.db.setdefault("consultas", [])
         self.db.setdefault("agua", {})
+        self.db.setdefault("recusas", [])
 
     # ---------- contas ----------
     def buscar_usuario(self, email: str) -> dict | None:
@@ -181,6 +182,7 @@ class MemoriaRepo:
     def marcar_dose(self, med_id: str, dia: date, horario: str, tomado_em: datetime | None = None) -> None:
         if self._achar(med_id, dia, horario):
             return
+        self.desfazer_recusa(med_id, dia, horario)
         self.db["doses"].append({"medicamento_id": med_id, "data": dia.isoformat(), "horario": horario,
                                  "tomado_em": (tomado_em or agora()).isoformat(),
                                  "registrado_por": self.autor, "registrado_via": "app"})
@@ -198,6 +200,20 @@ class MemoriaRepo:
             l = {"registrado_por": self.autor, "registrado_via": "app", **_serial(l)}
             if not self._achar(l["medicamento_id"], para_data(l["data"]), l["horario"]):
                 self.db["doses"].append(l)
+
+    # ---------- recusas ----------
+    def recusas_no_periodo(self, inicio: date, fim: date) -> list[dict]:
+        return [dict(r) for r in self.db["recusas"] if inicio <= para_data(r["data"]) <= fim]
+
+    def recusar_dose(self, med_id: str, dia: date, horario: str, motivo: str, observacao: str = "") -> None:
+        self.desfazer_recusa(med_id, dia, horario)
+        self.db["recusas"].append({"medicamento_id": med_id, "data": dia.isoformat(), "horario": horario,
+                                   "motivo": motivo, "observacao": observacao, "registrado_em": agora().isoformat(),
+                                   "registrado_por": self.autor, "registrado_via": "app"})
+
+    def desfazer_recusa(self, med_id: str, dia: date, horario: str) -> None:
+        k = (med_id, dia.isoformat(), horario)
+        self.db["recusas"] = [r for r in self.db["recusas"] if (r["medicamento_id"], r["data"], r["horario"]) != k]
 
     # ---------- sinais vitais ----------
     def listar_sinais(self, desde: datetime) -> list[dict]:

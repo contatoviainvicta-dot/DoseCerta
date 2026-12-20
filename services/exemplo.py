@@ -50,5 +50,15 @@ def carregar_exemplo(repo, nome: str = "") -> None:
     repo.criar_sinal("glicemia", 104, None, em(2, "07:45"))
     repo.criar_sinal("glicemia", 118, None, em(1, "07:50"))
     repo.criar_sinal("pressao", 132, 84, em(1, "08:05"))
+    try:  # recusas, batimentos e peso precisam do arquivo database/14_recusas_sinais.sql
+        por_nome = {m["nome"]: m["id"] for m in meds}
+        repo.recusar_dose(por_nome["Metformina"], dia_hoje - timedelta(days=7), "19:30", "Passando mal",
+                          "Enjoo forte depois do jantar")
+        repo.recusar_dose(por_nome["Sinvastatina"], dia_hoje - timedelta(days=7), "21:00", "Passando mal")
+        for dias, bpm, peso in ((20, 78, 742), (13, 74, 739), (6, 81, 736), (1, 72, 733)):
+            repo.criar_sinal("frequencia", bpm, None, em(dias, "08:15"))
+            repo.criar_sinal("peso", peso, None, em(dias, "07:30"))
+    except Exception:
+        pass
     repo.salvar_perfil(nome=nome or "Helena", iniciado_em=inicio, cuidador_nome="Mariana Souza",
                        cuidador_relacao="Filha", cuidador_telefone="")

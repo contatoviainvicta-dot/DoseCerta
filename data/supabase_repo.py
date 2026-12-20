@@ -185,6 +185,22 @@ class SupabaseRepo:
                                               **_serial(l), "usuario_id": self.uid} for l in linhas],
                                                  on_conflict="medicamento_id,data,horario").execute()
 
+    # ---------- recusas (a pessoa avisou que não vai tomar a dose) ----------
+    def recusas_no_periodo(self, inicio: date, fim: date) -> list[dict]:
+        return (self._t("doses_recusadas").select("*").eq("usuario_id", self.uid)
+                .gte("data", inicio.isoformat()).lte("data", fim.isoformat()).execute().data)
+
+    def recusar_dose(self, med_id: str, dia: date, horario: str, motivo: str, observacao: str = "") -> None:
+        self._t("doses_recusadas").upsert({
+            "usuario_id": self.uid, "medicamento_id": med_id, "data": dia.isoformat(), "horario": horario,
+            "motivo": motivo, "observacao": observacao, "registrado_em": agora().isoformat(),
+            "registrado_por": self.autor or self.uid, "registrado_via": "app",
+        }, on_conflict="medicamento_id,data,horario").execute()
+
+    def desfazer_recusa(self, med_id: str, dia: date, horario: str) -> None:
+        (self._t("doses_recusadas").delete().eq("usuario_id", self.uid).eq("medicamento_id", med_id)
+         .eq("data", dia.isoformat()).eq("horario", horario).execute())
+
     # ---------- sinais vitais ----------
     def listar_sinais(self, desde: datetime) -> list[dict]:
         return (self._t("sinais_vitais").select("*").eq("usuario_id", self.uid).gte("medido_em", desde.isoformat())

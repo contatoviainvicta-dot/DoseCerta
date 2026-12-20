@@ -5,14 +5,14 @@ import streamlit as st
 
 from core.modelos import Dose, Medicamento, Perfil
 from core.tempo import data_extenso, hoje, saudacao
-from services.agenda import TURNOS, atrasadas, doses_do_dia, mapa_tomadas, resumo, turno_de
+from services.agenda import TURNOS, atrasadas, carregar_recusas, doses_do_dia, mapa_tomadas, resumo, turno_de
 from services.alertas import link_whatsapp, msg_atraso
 from services.estoque import analisar
 from services.exemplo import carregar_exemplo
 from ui.componentes import aviso, barra, chip, e, html, svg
-from ui.dialogos import novo_medicamento
+from ui.dialogos import novo_medicamento, recusar_dose
 from ui.sessao import sair
-from views import compartilhar, consultas
+from views import agua, compartilhar, consultas
 
 _ICONE_TURNO = {"Manhã": "manha", "Tarde": "tarde", "Noite": "noite"}
 
@@ -63,10 +63,12 @@ def render(repo, perfil: Perfil) -> None:
 
     dia = hoje()
     meds = [Medicamento.de_dict(m) for m in repo.listar_medicamentos()]
-    doses = doses_do_dia(meds, mapa_tomadas(repo.doses_no_periodo(dia, dia)), dia)
+    doses = doses_do_dia(meds, mapa_tomadas(repo.doses_no_periodo(dia, dia)), dia,
+                         recusas=carregar_recusas(repo, dia, dia))
     feitas, total, pct = resumo(doses)
-    faltam = total - feitas
+    faltam = total - feitas - sum(d.recusada for d in doses)
     msg = ("Cadastre seu primeiro remédio no botão Remédio." if not total
+           else "Nenhuma dose pendente hoje." if not faltam and feitas < total
            else "Parabéns! Todas as doses de hoje foram tomadas." if not faltam
            else "Falta 1 dose hoje. Você está quase lá!" if faltam == 1 else f"Faltam {faltam} doses hoje.")
 
@@ -98,6 +100,8 @@ def render(repo, perfil: Perfil) -> None:
         for d in lista:
             _cartao_dose(repo, d)
 
+    agua.cartao(repo, perfil)
+
     if not total:
         st.write("")
         if st.button("Adicionar meu primeiro remédio", type="primary", width="stretch", icon=":material/add:", key="primeiro"):
@@ -111,6 +115,7 @@ def render(repo, perfil: Perfil) -> None:
 
 def _cartao_dose(repo, d: Dose) -> None:
     rotulo = {"tomada": (f"Tomado às {d.tomado_em.strftime('%H:%M')}" if d.tomado_em else "Tomado", "ok"),
+              "recusada": ("Não tomada", ""),
               "atrasada": ("Atrasada", "bad"), "agora": ("Hora de tomar", "wa"), "pendente": ("Pendente", "")}[d.status]
     instr = f" · <b>{e(d.med.instrucao)}</b>" if d.med.instrucao else ""
     prazo = d.med.texto_prazo(hoje())
@@ -118,7 +123,20 @@ def _cartao_dose(repo, d: Dose) -> None:
     with st.container(key=f"dose_{d.status}_{d.chave}"):
         html(f'<div class="dc"><div class="dc-row"><span class="dc-hora">{d.horario}</span>{chip(*rotulo)}</div>'
              f'<p class="dc-nome">{e(d.med.nome_completo)}</p><p class="dc-mu">{e(d.med.por_dose)}{instr}</p>{prazo}</div>')
+        if d.recusada:
+            html(f'<p class="dc dc-mu" style="margin:0 0 .4rem;font-size:.9rem">Motivo: {e(d.recusa)}</p>')
+            st.button("Desfazer", width="stretch", icon=":material/undo:", key=f"desrec_{d.chave}", help="Volta a dose para pendente",
+                      on_click=_desfazer_recusa, args=(repo, d))
+            return
         st.button("Tomado" if d.tomada else "Marcar como tomado", type="primary", width="stretch",
                   icon=":material/check:" if d.tomada else ":material/medication:",
                   key=f"{'ok' if d.tomada else 'tomar'}_{d.chave}", on_click=_alternar_dose, args=(repo, d),
                   help="Toque de novo para desfazer" if d.tomada else None)
+        if not d.tomada:
+            if st.button("Não vou tomar", type="tertiary", width="stretch", icon=":material/block:",
+                         key=f"recusar_{d.chave}"):
+                recusar_dose(repo, d)
+
+
+def _desfazer_recusa(repo, d: Dose) -> None:
+    repo.desfazer_recusa(d.med.id, hoje(), d.horario)

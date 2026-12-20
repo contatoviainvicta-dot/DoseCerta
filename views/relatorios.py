@@ -48,7 +48,7 @@ CORES_IND = {"adesao": "#257DE0", "pontualidade": "#F47230", "continuidade": "#0
 
 
 def render(repo, perfil: Perfil) -> None:
-    titulo_tela("Relatórios", "Consultas, adesão ao tratamento, sinais vitais e painel de inteligência")
+    titulo_tela("Dados e relatórios", "Adesão, sinais vitais, sintomas, injeções e relatório para o médico")
     dia = hoje()
     escolha = st.segmented_control("Período", list(PERIODOS), default=f"{DIAS_RELATORIO} dias", key="periodo_rel",
                                    width="stretch", label_visibility="collapsed") or f"{DIAS_RELATORIO} dias"

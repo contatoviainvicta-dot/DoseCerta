@@ -34,7 +34,7 @@ def _escolher(d: date) -> None:
 
 
 def render(repo, perfil: Perfil) -> None:
-    titulo_tela("Calendário", "Remédios, consultas, exames, vacinas e medições de cada dia")
+    titulo_tela("Agenda", "Remédios, consultas, exames, vacinas e medições de cada dia")
     dia_hoje = hoje()
     mes = st.session_state.setdefault("cal_mes", dia_hoje.replace(day=1))
     escolhido = st.session_state.setdefault("cal_dia", dia_hoje)

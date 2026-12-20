@@ -183,7 +183,7 @@ def _concluidos(repo, ativos: list[Medicamento]) -> None:
 
 
 def render(repo, perfil: Perfil) -> None:
-    titulo_tela("Estoque", "Caixas dos remédios de uso contínuo")
+    titulo_tela("Estoque", "Caixas, reposição e segurança dos medicamentos")
     meds = [Medicamento.de_dict(m) for m in repo.listar_medicamentos()]
     if not meds:
         st.info("Nenhum remédio cadastrado.")

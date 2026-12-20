@@ -22,7 +22,7 @@ def _salvar(repo, campo: str, chave: str) -> None:
 
 
 def render(repo, perfil: Perfil) -> None:
-    titulo_tela("Rede de Apoio", "Quem cuida junto com você",
+    titulo_tela("Rede de cuidados", "Quem cuida junto com você",
                 f'<span class="dc-prem">{svg("estrela", 18)}Premium</span>')
     ativa = conta_ativa()
     propria = ativa.get("propria", True)

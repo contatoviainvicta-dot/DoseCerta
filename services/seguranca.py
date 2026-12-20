@@ -210,9 +210,14 @@ def verificar(meds: list[Medicamento], alergias: list[str], bulas: dict[str, fon
                     for s in it.substancias:
                         b = bulas.get(em_ingles(s))
                         classes = " | ".join(b.classes).lower() if b else ""
-                        if s in g["substancias"] or any(c in classes for c in g["classes"]):
-                            motivo = (f"{it.med.nome_completo} contém {nome_substancia(s)}, do grupo das {g['nome']}, "
+                        mesmo = em_ingles(s) in {em_ingles(x) for x in g["substancias"]}
+                        if mesmo and len(g["substancias"]) <= 2 and not g["classes"]:  # grupo de uma substância só
+                            motivo = (f"{it.med.nome_completo} contém {nome_substancia(s)}, a mesma substância de "
+                                      f"“{alergia}”, que está na sua lista de alergias.")
+                        elif mesmo or any(c in classes for c in g["classes"]):
+                            motivo = (f"{it.med.nome_completo} contém {nome_substancia(s)}, do grupo {g['nome']}, "
                                       f"relacionado à alergia cadastrada “{alergia}”. Pode haver reação cruzada.")
+                        if motivo:
                             break
                     if motivo:
                         break

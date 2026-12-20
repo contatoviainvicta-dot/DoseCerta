@@ -25,6 +25,8 @@ AVISO_FONTE = ("A própria openFDA avisa que seus dados não são validados para
 VALIDADE = timedelta(days=60)
 VALIDADE_SEM_BULA = timedelta(days=15)
 _MAX_TEXTO = 30000
+ESPERA_APOS_FALHA = timedelta(minutes=10)
+_falhas_recentes: dict[str, object] = {}   # substância -> quando falhou (vale para todo o servidor)
 
 
 @dataclass
@@ -102,9 +104,9 @@ def _classes(resultados: list[dict], chave: str) -> list[str]:
     return vistas
 
 
-def _consultar(busca: str, limite: int, tempo_limite: float) -> list[dict]:
+def _consultar(busca: str, limite: int, tempo_limite: float, api: str | None = None) -> list[dict]:
     params = {"search": busca, "limit": str(limite)}
-    if api := segredo("OPENFDA_API_KEY"):
+    if api:
         params["api_key"] = api
     pedido = urllib.request.Request(f"{URL}?{urllib.parse.urlencode(params)}",
                                     headers={"User-Agent": "DoseCerta/1.0"})
@@ -119,16 +121,16 @@ def _consultar(busca: str, limite: int, tempo_limite: float) -> list[dict]:
         raise ErroBula("sem conexão com a openFDA") from erro
 
 
-def buscar_na_fda(chave: str, tempo_limite: float = 12.0) -> Bula:
+def buscar_na_fda(chave: str, tempo_limite: float = 12.0, api: str | None = None) -> Bula:
     termo = f'openfda.generic_name:"{chave.replace(chr(34), "")}"'
-    resultados = _consultar(termo, 50, tempo_limite)
+    resultados = _consultar(termo, 50, tempo_limite, api)
     item = _escolher(resultados, chave)
     if not item:
         return Bula(chave=chave)
     o = item.get("openfda") or {}
     classes = _classes(resultados, chave)
     if not classes:  # nem toda bula traz a classe: procura uma que traga
-        classes = _classes(_consultar(f"{termo} AND _exists_:openfda.pharm_class_epc", 20, tempo_limite), chave)
+        classes = _classes(_consultar(f"{termo} AND _exists_:openfda.pharm_class_epc", 20, tempo_limite, api), chave)
     return Bula(
         chave=chave, encontrada=True, generico=(o.get("generic_name") or [""])[0],
         marca=(o.get("brand_name") or [""])[0],
@@ -158,26 +160,35 @@ def obter(repo, chaves: list[str], buscar: bool = True) -> tuple[dict[str, Bula]
             if not buscar or momento - para_datetime(g["buscado_em"]) < validade:
                 bulas[c] = bula
                 continue
-        if buscar:
+        quando = _falhas_recentes.get(c)
+        if buscar and not (quando and momento - quando < ESPERA_APOS_FALHA):
             buscar_agora.append(c)
+        elif g:
+            bulas[c] = Bula.de_dados(c, g["dados"])  # vencida, mas a openFDA falhou há pouco
+        elif buscar:
+            falhas.append(c)  # falhou há pouco: não fica esperando a openFDA de novo
     if not buscar_agora:
         return bulas, falhas
 
+    api = segredo("OPENFDA_API_KEY")  # lido aqui, fora das consultas paralelas
+
     def tentar(c):
         try:
-            return c, buscar_na_fda(c)
+            return c, buscar_na_fda(c, api=api)
         except ErroBula:
             return c, None
 
     with ThreadPoolExecutor(max_workers=4) as grupo:   # até 4 consultas ao mesmo tempo
         for c, bula in grupo.map(tentar, buscar_agora):
             if bula is None:
+                _falhas_recentes[c] = momento
                 if g := guardadas.get(c):
                     bulas[c] = Bula.de_dados(c, g["dados"])  # vencida, mas melhor que nada
                 else:
                     falhas.append(c)
                 continue
             bulas[c] = bula
+            _falhas_recentes.pop(c, None)
             try:
                 repo.guardar_farmaco(c, bula.dados())
             except Exception:

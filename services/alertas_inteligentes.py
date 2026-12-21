@@ -26,7 +26,12 @@ class Alerta:
     tipo: str               # "pendentes" | "recorrente" | "estoque" | "termino" | "pressao"
     titulo: str
     detalhe: str
-    nivel: str = "wa"       # "bad" (vermelho) | "wa" (amarelo)
+    nivel: str = "wa"       # prioridade: "bad" vermelho (atenção prioritária) | "wa" amarelo (atenção ou conferência)
+    #                         | "info" azul (informação e lembrete)
+
+
+PRIORIDADE = {"bad": 0, "wa": 1, "info": 2}
+NOMES_NIVEL = {"bad": "prioritário", "wa": "atenção", "info": "informação"}
 
 
 def doses_pendentes(doses: list[Dose]) -> Alerta | None:
@@ -68,12 +73,13 @@ def termino(meds: list[Medicamento], hoje_: date) -> list[Alerta]:
     for m in meds:
         info = analisar(m)
         if info.dias is not None and info.dias <= ESTOQUE_DIAS_VERMELHO and info.alerta:
-            alertas.append(Alerta("estoque", f"{m.nome_completo} está acabando", info.texto + ".", "bad"))
+            alertas.append(Alerta("estoque", f"{m.nome_completo} está acabando", info.texto + ".",
+                                  "bad" if info.dias <= 0 else "wa"))   # vermelho só quando acaba hoje
         faltam = m.dias_restantes(hoje_)
         if faltam is not None and 0 <= faltam <= DIAS_TERMINO:
             quando = "termina hoje" if faltam == 0 else "termina amanhã" if faltam == 1 else f"termina em {faltam} dias"
             alertas.append(Alerta("termino", f"Tratamento de {m.nome_completo} {quando}",
-                                  f"Último dia cadastrado: {m.ate:%d/%m}."))
+                                  f"Último dia cadastrado: {m.ate:%d/%m}.", "info"))
     return alertas
 
 
@@ -125,4 +131,4 @@ def calcular(doses: list[Dose], registros: list[Registro], meds: list[Medicament
              hoje_: date, agora_, aplicacoes: list | None = None, conferir: list | None = None) -> list[Alerta]:
     alertas = [doses_pendentes(doses), *atrasos_recorrentes(registros, hoje_), *termino(meds, hoje_),
                pressao_fora(sinais, agora_), *rodizio(meds, aplicacoes or [], agora_), seguranca(conferir or [])]
-    return [a for a in alertas if a]
+    return sorted((a for a in alertas if a), key=lambda a: PRIORIDADE.get(a.nivel, 1))   # vermelho, amarelo, azul

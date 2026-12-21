@@ -348,7 +348,7 @@ def _alertas(repo, perfil: Perfil, meds: list[Medicamento], doses: list[Dose], d
     contagem = "".join(chip(f"{n} {alertas_inteligentes.NOMES_NIVEL[nv]}", nv)
                        for nv in ("bad", "wa", "info") if (n := sum(a.nivel == nv for a in lista)))
     visiveis, resto = lista[:MAX_ALERTAS], lista[MAX_ALERTAS:]
-    with st.container(key="card_alertas"):
+    with st.container(key=f"card_avisos_{lista[0].nivel}"):   # a faixa do cartão segue o alerta mais importante
         html(f'<div class="dc dc-alertas"><div class="dc-row cab"><h3>Alertas</h3><span class="cont">{contagem}</span></div>'
              f'{linhas(visiveis)}</div>')
         if resto:

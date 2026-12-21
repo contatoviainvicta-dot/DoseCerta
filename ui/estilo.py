@@ -26,6 +26,10 @@ html{font-size:%(fs)spx}
 :is(.stApp,[role=dialog]) [data-testid="stCaptionContainer"],:is(.stApp,[role=dialog]) [data-testid="stCaptionContainer"] p{color:var(--mu)!important}
 :is(.stApp,[role=dialog]) a{color:var(--p)}
 :is(.stApp,[role=dialog]) [data-testid="stVerticalBlock"]{gap:.75rem}
+/* espaçamento único: o Streamlit puxa cada bloco de texto 1rem para cima (contando com a margem do último
+   parágrafo); aqui o espaço entre dois elementos vem só do "gap" acima, sem nada encavalar */
+:is(.stApp,[role=dialog]) :is([data-testid="stMarkdownContainer"],[data-testid="stCaptionContainer"]){margin-bottom:0!important}
+:is(.stApp,[role=dialog]) :is([data-testid="stMarkdownContainer"],[data-testid="stCaptionContainer"])>:last-child{margin-bottom:0!important}
 
 /* ---------- botões ---------- */
 .stButton button,.stLinkButton a,.stDownloadButton button,.stFormSubmitButton button,.stPopover button{
@@ -104,7 +108,7 @@ html{font-size:%(fs)spx}
 .dc-hero .msg{margin-top:.75rem!important;padding-top:.7rem;border-top:1px solid rgba(255,255,255,.18);font-size:.95rem}
 
 /* títulos de seção */
-.dc-secao{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem;margin:1.2rem 0 .3rem;line-height:1.3}
+.dc-secao{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem;margin:1rem 0 0;padding-bottom:.25rem;line-height:1.3}
 :is(.stApp,[role=dialog]) .dc-secao h2{font-size:1.2rem!important;font-weight:700!important;line-height:1.3!important;margin:0!important;padding:0!important}
 .dc-secao>span{color:var(--mu);font-size:.88rem;font-weight:500}
 
@@ -143,7 +147,7 @@ html{font-size:%(fs)spx}
 .dc-legenda-resumo{font-size:.8rem;color:var(--mu);margin:.5rem 0 0!important}
 
 /* títulos das outras telas */
-.dc-titulo{margin-bottom:.2rem}
+.dc-titulo{padding-bottom:.3rem}
 :is(.stApp,[role=dialog]) .dc-titulo h1{font-size:1.6rem!important;font-weight:800!important;line-height:1.15;padding:0;margin:0;letter-spacing:-.025em}
 :is(.stApp,[role=dialog]) .dc-titulo p{margin:.2rem 0 0;font-size:.95rem}
 

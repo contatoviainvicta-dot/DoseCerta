@@ -65,13 +65,19 @@ html{font-size:%(fs)spx}
 
 /* ---------- cartões ---------- */
 [class*="st-key-card"],[class*="st-key-dose_"],[class*="st-key-est_"],[class*="st-key-prox"]{
-  background:var(--card);border:var(--bw) solid var(--line)!important;border-radius:var(--r)!important;box-shadow:var(--sh);padding:1.05rem 1.05rem 1.1rem!important}
+  background:var(--card);border:var(--bw) solid var(--line)!important;border-radius:var(--r)!important;box-shadow:var(--sh);padding:1.05rem 1.05rem 1.1rem 1.15rem!important;
+  border-left:4px solid var(--p)!important}
 [class*="st-key-dose_"],[class*="st-key-prox"]{gap:.7rem!important}
-[class*="st-key-dose_atrasada"],[class*="st-key-est_critico"]{border-left:4px solid var(--bad)!important}
-[class*="st-key-dose_agora"],[class*="st-key-prox_agora"]{border-left:4px solid var(--amber)!important}
+/* faixa à esquerda = estado do cartão: petróleo (normal/informação), verde (concluído), amarelo (atenção),
+   vermelho (prioritário), cinza (não administrada) */
+[class*="st-key-dose_tomada"],[class*="st-key-prox_tomada"],[class*="st-key-est_ok"],[class*="st-key-card_proxima_ok"],
+[class*="st-key-card_concluidos"]{border-left-color:var(--ok)!important}
+[class*="st-key-dose_agora"],[class*="st-key-prox_agora"],[class*="st-key-est_atencao"],[class*="st-key-card_avisos_wa"]{border-left-color:var(--amber)!important}
+[class*="st-key-dose_atrasada"],[class*="st-key-prox_atrasada"],[class*="st-key-est_critico"],[class*="st-key-card_avisos_bad"]{border-left-color:var(--bad)!important}
+[class*="st-key-dose_recusada"]{border-left-color:color-mix(in srgb,var(--mu) 45%%,var(--line))!important}
 [class*="st-key-dose_tomada"]{background:color-mix(in srgb,var(--card) 70%%,var(--oks))}
 [class*="st-key-dose_recusada"]{background:color-mix(in srgb,var(--card) 80%%,var(--line))}
-[class*="st-key-est_atencao"]{border-left:4px solid var(--amber)!important}
+.stApp .st-key-est_add{background:none;border:none!important;box-shadow:none;padding:0!important}
 
 /* no celular, colunas continuam lado a lado */
 :is(.stApp,[role=dialog]) [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important}
@@ -247,11 +253,11 @@ html{font-size:%(fs)spx}
 :is(.stApp,[role=dialog]) .dc-alerta p{margin:0!important;color:var(--ink)}
 :is(.stApp,[role=dialog]) .dc-alerta .t{font-size:.92rem;font-weight:650;line-height:1.3}
 :is(.stApp,[role=dialog]) .dc-alerta .d{font-size:.8rem;color:var(--mu)!important;line-height:1.3;margin-top:.08rem!important}
-[class*="st-key-card_alertas"]{gap:.5rem!important;padding:.85rem .9rem .8rem!important}
-[class*="st-key-card_alertas"] [data-testid="stExpander"] details{border-radius:12px!important}
-[class*="st-key-card_alertas"] [data-testid="stExpander"] summary{padding:.35rem .7rem;min-height:0}
-[class*="st-key-card_alertas"] [data-testid="stExpander"] summary p{font-size:.85rem!important}
-[class*="st-key-card_alertas"] [data-testid="stExpander"] .dc-alerta:first-child{margin-top:0}
+[class*="st-key-card_avisos"]{gap:.5rem!important;padding:.85rem .9rem .8rem!important}
+[class*="st-key-card_avisos"] [data-testid="stExpander"] details{border-radius:12px!important}
+[class*="st-key-card_avisos"] [data-testid="stExpander"] summary{padding:.35rem .7rem;min-height:0}
+[class*="st-key-card_avisos"] [data-testid="stExpander"] summary p{font-size:.85rem!important}
+[class*="st-key-card_avisos"] [data-testid="stExpander"] .dc-alerta:first-child{margin-top:0}
 :is(.stApp,[role=dialog]) .dc-aviso-alerta{font-size:.74rem;color:var(--mu);margin:0!important;line-height:1.35}
 /* faixa de estado no cartão "Próxima medicação" */
 .dc-estado{display:flex;align-items:center;gap:.45rem;margin:-.15rem 0 .75rem;padding:.4rem .7rem;border-radius:10px;font-size:.88rem;
@@ -262,7 +268,6 @@ html{font-size:%(fs)spx}
 .dc-estado.bad{background:var(--bads);color:var(--bad)}
 .dc-estado.wa .pt,.dc-estado.bad .pt{animation:dc-pulso 1.6s ease-in-out infinite}
 @keyframes dc-pulso{50%%{opacity:.35}}
-[class*="st-key-prox_atrasada"]{border-left:4px solid var(--bad)!important}
 :is(.stApp,[role=dialog]) .dc-nota-ok{margin:0!important;font-size:.88rem;color:var(--ok);font-weight:600}
 .dc-prem{display:inline-flex;align-items:center;gap:.35rem;background:var(--was);color:var(--wa);font-weight:600;border-radius:999px;padding:.3rem .75rem}
 .dc-avatar{width:3.6rem;height:3.6rem;border-radius:50%%;background:var(--ps);color:var(--p);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.2rem;flex:none}

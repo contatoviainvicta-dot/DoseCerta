@@ -112,6 +112,27 @@ def situacao(d: Dose) -> tuple[str, str, str, str]:
     return "Pendente", "mu", "Aguardando o horário", "mu"
 
 
+MAX_ALERTAS = 3   # o resto fica em "Ver mais", para a rotina aparecer logo
+
+
+def _relativo(minutos_: int) -> str:
+    h, m = divmod(abs(minutos_), 60)
+    return f"{h} h {m:02d} min" if h and m else f"{h} h" if h else f"{m} min"
+
+
+def estado_proxima(d: Dose) -> tuple[str, str, str]:
+    """Faixa de estado do cartão "Próxima medicação": (rótulo, tom, complemento)."""
+    if d.tomada:
+        return "Registrada", "ok", f"às {d.tomado_em.astimezone(FUSO):%H:%M}"
+    agora_ = agora().astimezone(FUSO)
+    dif = minutos(d.horario) - (agora_.hour * 60 + agora_.minute)
+    if d.status == "atrasada":
+        return "Atrasada", "bad", f"há {_relativo(dif)}"
+    if d.status == "agora":
+        return "Próxima dose", "wa", "está na hora" if dif >= -1 else f"desde as {d.horario}"
+    return "Aguardando horário", "info", f"em {_relativo(dif)}"
+
+
 _ICONE_UNIDADE = {"comprimido": "comprimido", "cápsula": "capsula", "dose": "gota", "aplicação": "seringa"}
 
 
@@ -127,7 +148,7 @@ def _detalhe(d: Dose) -> str:
     return " · ".join(partes)
 
 
-def _corpo_dose(d: Dose, aplicacao=None) -> None:
+def _corpo_dose(d: Dose, aplicacao=None, faixa: str = "") -> None:
     rotulo, tom, registro, tom_reg = situacao(d)
     prazo = d.med.texto_prazo(hoje())
     extra = ""
@@ -137,11 +158,11 @@ def _corpo_dose(d: Dose, aplicacao=None) -> None:
         extra += f'<p class="dc-nota">Motivo informado: {e(d.recusa)}</p>'
     if aplicacao:
         extra += f'<p class="dc-nota">Local da aplicação: <b>{e(aplicacao.onde)}</b></p>'
-    html(f'<div class="dc"><div class="dc-med">{_icone_med(d, tom)}<div class="txt">'
+    html(f'<div class="dc">{faixa}<div class="dc-med">{_icone_med(d, tom)}<div class="txt">'
          f'<p class="nome">{e(d.med.nome_completo)}</p><p class="det">{e(_detalhe(d))}</p>'
-         f'<p class="st">{chip(rotulo, tom)}</p></div></div>'
+         + ("" if faixa else f'<p class="st">{chip(rotulo, tom)}</p>') + '</div></div>'
          f'<div class="dc-horas"><span>Programado <b>{d.horario}</b></span>'
-         f'<span class="reg {tom_reg}">{e(registro)}</span></div>{extra}</div>')
+         + ("" if faixa else f'<span class="reg {tom_reg}">{e(registro)}</span>') + f'</div>{extra}</div>')
 
 
 def _proxima(repo, doses: list[Dose], aplicacoes: dict) -> None:
@@ -150,6 +171,13 @@ def _proxima(repo, doses: list[Dose], aplicacoes: dict) -> None:
     abertas = [d for d in doses if not d.tomada and not d.recusada]
     urgentes = [d for d in abertas if d.status in ("atrasada", "agora")]
     secao("Próxima medicação")
+    registradas = sorted((d for d in doses if d.tomada), key=lambda d: d.tomado_em)
+    if not abertas and registradas:   # tudo feito: mostra a última dose registrada
+        d = registradas[-1]
+        with st.container(key="prox_tomada"):
+            _corpo_dose(d, aplicacoes.get((d.med.id, d.horario)), _faixa(d))
+            html('<p class="dc dc-nota-ok">Todas as doses de hoje foram registradas. Nada pendente até amanhã.</p>')
+        return
     if not abertas:
         with st.container(key="card_proxima_ok"):
             html(f'<div class="dc dc-vazio"><div class="dc-ico ok">{svg("ok_circulo", 26)}</div>'
@@ -158,8 +186,13 @@ def _proxima(repo, doses: list[Dose], aplicacoes: dict) -> None:
         return
     d = (urgentes or abertas)[0]
     with st.container(key=f"prox_{d.status}"):
-        _corpo_dose(d, aplicacoes.get((d.med.id, d.horario)))
+        _corpo_dose(d, aplicacoes.get((d.med.id, d.horario)), _faixa(d))
         _acoes(repo, d, aplicacoes.get((d.med.id, d.horario)), prefixo="px_")
+
+
+def _faixa(d: Dose) -> str:
+    rotulo, tom, texto = estado_proxima(d)
+    return f'<div class="dc-estado {tom}"><span class="pt"></span><b>{e(rotulo)}</b><span class="tx">{e(texto)}</span></div>'
 
 
 def _resumo_dia(doses: list[Dose]) -> None:
@@ -307,11 +340,21 @@ def _alertas(repo, perfil: Perfil, meds: list[Medicamento], doses: list[Dose], d
         return
     icones = {"pendentes": "relogio", "recorrente": "alerta", "estoque": "pilula", "termino": "calendario",
               "pressao": "coracao", "rodizio": "alerta", "seguranca": "alerta"}
+
+    def linhas(itens) -> str:
+        return "".join(f'<div class="dc-alerta {a.nivel}"><span class="ai">{svg(icones.get(a.tipo, "alerta"), 18, 2.2)}</span>'
+                       f'<div><p class="t">{e(a.titulo)}</p><p class="d">{e(a.detalhe)}</p></div></div>' for a in itens)
+
+    contagem = "".join(chip(f"{n} {alertas_inteligentes.NOMES_NIVEL[nv]}", nv)
+                       for nv in ("bad", "wa", "info") if (n := sum(a.nivel == nv for a in lista)))
+    visiveis, resto = lista[:MAX_ALERTAS], lista[MAX_ALERTAS:]
     with st.container(key="card_alertas"):
-        html(f'<div class="dc"><div class="dc-row"><h3 style="margin:0">Alertas</h3>{chip(str(len(lista)), "bad")}</div>' +
-             "".join(f'<div class="dc-alerta {a.nivel}">{svg(icones.get(a.tipo, "alerta"), 24, 2.2)}'
-                     f'<div><p><b>{e(a.titulo)}</b></p><p class="dc-mu">{e(a.detalhe)}</p></div></div>' for a in lista) +
-             f'<p class="dc-mu" style="font-size:.82rem;margin:.6rem 0 0">{e(alertas_inteligentes.AVISO)}</p></div>')
+        html(f'<div class="dc dc-alertas"><div class="dc-row cab"><h3>Alertas</h3><span class="cont">{contagem}</span></div>'
+             f'{linhas(visiveis)}</div>')
+        if resto:
+            with st.expander(f"Ver mais {len(resto)} {'alerta' if len(resto) == 1 else 'alertas'}"):
+                html(f'<div class="dc dc-alertas">{linhas(resto)}</div>')
+        html(f'<p class="dc dc-aviso-alerta">{e(alertas_inteligentes.AVISO)}</p>')
 
 
 def _botoes_injecao(repo, d: Dose, aplicacao, prefixo: str = "") -> None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 import streamlit as st
 
 from data import obter_repositorio
+from services import organizacoes
 from services.autenticacao import ErroConta
 from core.config import FUSO
 from core.tempo import para_datetime
@@ -20,6 +21,12 @@ def aceitar_codigo(codigo: str) -> bool:
     usuario = usuario_atual() or {}
     repo = obter_repositorio()
     try:
+        normal = consultar(repo, codigo)
+    except Exception:
+        normal = None
+    if normal is None and organizacoes.consultar(repo, codigo) is not None:   # código de uma instituição
+        return _aceitar_instituicao(repo, codigo, usuario.get("id", ""))
+    try:
         paciente = aceitar(repo, codigo, usuario.get("id", ""))
     except ErroConta as erro:
         st.session_state["_erro_convite"] = str(erro)
@@ -32,6 +39,24 @@ def aceitar_codigo(codigo: str) -> bool:
     trocar_conta(paciente)
     st.session_state["aba"] = "hoje"
     st.session_state["_aviso"] = f"Pronto! Agora você acompanha {nome or 'esta pessoa'}."
+    return True
+
+
+def _aceitar_instituicao(repo, codigo: str, usuario_id: str) -> bool:
+    try:
+        r = organizacoes.aceitar(repo, usuario_id, codigo)
+    except ErroConta as erro:
+        st.session_state["_erro_convite"] = str(erro)
+        return False
+    trocar_conta(usuario_id)
+    st.session_state["aba"] = "rede"
+    if r.get("papel") == "paciente":
+        st.session_state["_aviso_info"] = (f"Você foi vinculado à {r.get('nome')}. Ela ainda não vê seus dados: "
+                                           "para liberar, toque em Autorizar no cartão Instituições, aqui na Rede.")
+    else:
+        st.session_state["_aviso_info"] = (f"Agora você faz parte da {r.get('nome')} como "
+                                           f"{organizacoes.nome_papel(r.get('papel')).lower()}. Os pacientes aparecem "
+                                           "quando o administrador atribuir e o paciente autorizar.")
     return True
 
 
@@ -69,6 +94,23 @@ def cartao_convite(codigo: str) -> None:
         if info and info["paciente_id"] in acompanha:
             st.write(f"Você já acompanha {info['nome'] or 'esta pessoa'}. Escolha o nome no topo da tela.")
             st.button("Entendi", type="primary", width="stretch", key="conv_ok", on_click=_esquecer_convite)
+            return
+        if not info and (inst := organizacoes.consultar(obter_repositorio(), codigo)):
+            if not inst.get("valido"):
+                st.write("Este convite venceu ou já foi usado. Peça um código novo para a instituição.")
+                st.button("Entendi", type="primary", width="stretch", key="conv_ok", on_click=_esquecer_convite)
+                return
+            como = ("como paciente" if inst["papel"] == "paciente"
+                    else f"como {organizacoes.nome_papel(inst['papel']).lower()}")
+            st.write(f"A instituição **{inst['nome']}** convidou você para entrar {como}.")
+            if inst["papel"] == "paciente":
+                st.caption("Ela só verá seus dados depois que você autorizar, e você escolhe o quê.")
+            html(f'<p class="dc dc-mu">Você está conectado como <b style="color:var(--ink)">{e(usuario.get("email", ""))}</b>.</p>')
+            st.button("Aceitar com esta conta", type="primary", width="stretch", icon=":material/apartment:",
+                      key="conv_aceitar", on_click=_aceitar_do_cartao, args=(codigo,))
+            st.button("Entrar com outra conta", width="stretch", icon=":material/switch_account:", key="conv_outra",
+                      on_click=_outra_conta, args=(codigo,))
+            st.button("Agora não", type="tertiary", width="stretch", key="conv_nao", on_click=_esquecer_convite)
             return
         if not info or not info["valido"]:
             st.write("Este convite venceu ou já foi usado. Peça um código novo para a pessoa.")

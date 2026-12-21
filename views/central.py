@@ -10,7 +10,7 @@ import streamlit as st
 from data import obter_repositorio, obter_repositorio_paciente
 from services import painel
 from services.alertas_inteligentes import AVISO, NOMES_NIVEL
-from services.compartilhar import PAPEIS
+from services.autorizador import NOMES_PAPEL
 from services.contexto import montar
 from ui.componentes import chip, e, html, secao, titulo_tela
 from ui.sessao import trocar_conta
@@ -35,7 +35,7 @@ def _resumir(usuario_id: str, conta: dict) -> dict | None:
              "proxima": None, "alertas": [], "niveis": {}}
     for k, v in (("atrasadas", 0), ("estoque_baixo", False), ("consulta_hoje", False)):
         r.setdefault(k, v)
-    r.update(id=conta["id"], titulo=conta["nome"], papel=ctx.papel, propria=conta["propria"])
+    r.update(id=conta["id"], titulo=conta["nome"], papel=ctx.papel, propria=conta["propria"], org=conta.get("org"))
     return r
 
 
@@ -49,9 +49,10 @@ def _nivel(r: dict) -> str:
 
 def _cartao(r: dict) -> None:
     nivel = _nivel(r) if not r["sem_permissao"] and r["iniciado"] else "info"
-    papel = "Você" if r["propria"] else PAPEIS.get(r["papel"], (r["papel"].title(),))[0]
+    papel = "Você" if r["propria"] else NOMES_PAPEL.get(r["papel"], r["papel"].title())
+    org = f'<span class="dc-mu" style="font-size:.85rem">{e(r["org"])}</span>' if r.get("org") else ""
     with st.container(key=f"card_central_{nivel}_{r['id'][:8]}"):
-        cab = (f'<div class="dc dc-row"><div><h3 style="margin:0">{e(r["titulo"])}</h3></div>'
+        cab = (f'<div class="dc dc-row"><div><h3 style="margin:0">{e(r["titulo"])}</h3>{org}</div>'
                f'<span>{chip(papel)}</span></div>')
         if r.get("erro"):
             corpo = '<p class="dc dc-mu" style="margin:.3rem 0 0">Não consegui carregar agora. Tente de novo.</p>'

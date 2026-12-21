@@ -12,7 +12,7 @@ from ui.componentes import chip, e, html, svg, titulo_tela
 from ui.dialogos import editar_cuidador
 from services.autenticacao import SENHA_MINIMA, ErroConta, desconectar_outros, trocar_senha
 from ui.sessao import conta_ativa, sair, token_atual, usuario_atual
-from views import compartilhar, telegram
+from views import compartilhar, organizacao, telegram
 
 
 def _salvar(repo, campo: str, chave: str) -> None:
@@ -80,6 +80,8 @@ def render(repo, perfil: Perfil) -> None:
         st.text_input("Seu nome", value=perfil.nome, key="tx_nome", on_change=_salvar, args=(repo, "nome", "tx_nome"))
 
     compartilhar.render(ativa)
+    if propria and not modo_demonstracao():
+        organizacao.cartao()
 
     if not propria:
         _sua_conta(repo)

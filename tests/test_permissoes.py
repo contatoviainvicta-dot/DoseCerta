@@ -133,7 +133,7 @@ def test_paciente_pode_tudo_na_propria_conta(amb):
 def test_padroes_iguais_no_python_e_no_banco(amb):
     if amb.tipo != "supabase":
         pytest.skip("só no banco real")
-    for papel in ("familiar", "cuidador"):
+    for papel in ("familiar", "cuidador", "supervisor", "profissional_saude", "admin_institucional"):
         sql = amb.cliente.rpc("permissoes_padrao", {"p_papel": papel}).execute().data
         assert set(sql) == set(PADRAO[papel]), papel
 

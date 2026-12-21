@@ -14,6 +14,7 @@ from services.compartilhar import PAPEIS
 from services.contexto import montar
 from ui.componentes import chip, e, html, secao, titulo_tela
 from ui.sessao import trocar_conta
+from views import registros as registros_view
 from views.hoje import estado_proxima
 
 
@@ -32,6 +33,8 @@ def _resumir(usuario_id: str, conta: dict) -> dict | None:
     except Exception:  # um paciente com problema não derruba a Central
         r = {"nome": "", "iniciado": False, "sem_permissao": False, "erro": True, "feitas": 0, "total": 0,
              "proxima": None, "alertas": [], "niveis": {}}
+    for k, v in (("atrasadas", 0), ("estoque_baixo", False), ("consulta_hoje", False)):
+        r.setdefault(k, v)
     r.update(id=conta["id"], titulo=conta["nome"], papel=ctx.papel, propria=conta["propria"])
     return r
 
@@ -69,9 +72,15 @@ def _cartao(r: dict) -> None:
                             if (n := r["niveis"].get(nv)))
             if chips:
                 corpo += f'<p class="dc" style="margin:.5rem 0 0">Alertas: {chips}</p>'
+        if r["consulta_hoje"]:
+            corpo += f'<p class="dc" style="margin:.4rem 0 0">{chip("Consulta hoje", "info")}</p>'
         html(cab + corpo)
-        st.button("Abrir", key=f"central_abrir_{r['id']}", width="stretch", icon=":material/arrow_forward:",
-                  type="primary" if nivel in ("bad", "wa") else "secondary", on_click=_abrir, args=(r["id"],))
+        with st.container(horizontal=True):
+            st.button("Abrir", key=f"central_abrir_{r['id']}", width="stretch", icon=":material/arrow_forward:",
+                      type="primary" if nivel in ("bad", "wa") else "secondary", on_click=_abrir, args=(r["id"],))
+            if r["iniciado"] and not r["sem_permissao"] and st.button(
+                    "Quem registrou", key=f"central_hist_{r['id']}", width="stretch", icon=":material/history:"):
+                registros_view.dialogo(r["id"], r["titulo"])
 
 
 def render(usuario: dict, contas: list[dict]) -> None:
@@ -88,8 +97,21 @@ def render(usuario: dict, contas: list[dict]) -> None:
     ordem = {"bad": 0, "wa": 1, "ok": 2, "info": 3}
     resumos.sort(key=lambda r: (ordem[_nivel(r)] if r["iniciado"] and not r["sem_permissao"] else 3,
                                 r["propria"], r["titulo"]))
-    atencao = sum(_nivel(r) == "bad" for r in resumos if r["iniciado"] and not r["sem_permissao"])
-    secao("Pessoas", f"{len(resumos)} · {atencao} com atenção prioritária" if atencao else f"{len(resumos)}")
-    for r in resumos:
+    filtros = {"todos": ("Todos", lambda r: True),
+               "atrasadas": ("Dose atrasada", lambda r: r["atrasadas"] > 0),
+               "estoque": ("Estoque baixo", lambda r: r["estoque_baixo"]),
+               "consulta": ("Consulta hoje", lambda r: r["consulta_hoje"])}
+    if len(resumos) > 1:
+        escolha = st.pills("Mostrar", list(filtros), default="todos", key="central_filtro",
+                           format_func=lambda k: f"{filtros[k][0]} ({sum(map(filtros[k][1], resumos))})",
+                           label_visibility="collapsed") or "todos"
+    else:
+        escolha = "todos"
+    lista = [r for r in resumos if filtros[escolha][1](r)]
+    atencao = sum(_nivel(r) == "bad" for r in lista if r["iniciado"] and not r["sem_permissao"])
+    secao("Pessoas", f"{len(lista)} · {atencao} com atenção prioritária" if atencao else f"{len(lista)}")
+    if not lista:
+        st.caption("Ninguém nesta situação agora.")
+    for r in lista:
         _cartao(r)
     html(f'<p class="dc dc-aviso-alerta">{e(AVISO)}</p>')

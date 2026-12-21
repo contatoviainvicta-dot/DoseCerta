@@ -8,7 +8,7 @@ import streamlit as st
 from core.config import FUSO
 from core.modelos import Dose, Medicamento, Perfil
 from core.tempo import agora, data_extenso, hoje, minutos, saudacao
-from services import alertas_inteligentes, injecoes, painel
+from services import alertas_inteligentes, injecoes, painel, registros
 from services import autorizador as az
 from services.agenda import TURNOS, atrasadas, carregar_recusas, doses_do_dia, mapa_tomadas, resumo, turno_de
 from services.indicadores import JANELA_MIN
@@ -37,7 +37,9 @@ def _alternar_dose(repo, dose: Dose) -> None:
             except Exception:  # arquivo database/19_injecoes.sql ainda não rodado
                 pass
         return
-    repo.marcar_dose(dose.med.id, dia, dose.horario)
+    if aviso := registros.registrar_dose(repo, dose.med.id, dia, dose.horario):   # outra pessoa registrou antes
+        st.session_state["_aviso_info"] = aviso
+        return
     m = dose.med
     depois = Medicamento(**{**m.__dict__, "estoque": max(m.estoque - m.qtd_por_dose, 0)})
     info = analisar(depois)

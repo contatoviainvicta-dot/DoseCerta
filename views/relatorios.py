@@ -20,6 +20,7 @@ from services.relatorio_pdf import Periodo, gerar_pdf
 from ui.componentes import chip, e, html, titulo_tela
 from ui.dialogos import registrar_aplicacao, registrar_sintoma
 from views import consultas
+from views import registros as registros_view
 
 
 def _excluir(repo, sinal_id: str) -> None:
@@ -142,6 +143,11 @@ def render(repo, perfil: Perfil) -> None:
     if injetaveis:
         with st.container(key="card_injecoes"):
             _injecoes(repo, injetaveis, aplicacoes, nomes)
+
+    with st.container(key="card_quem_registrou"):
+        st.subheader("Quem registrou")
+        with st.expander(f"Registros dos últimos {registros_view.DIAS} dias, com o autor"):
+            registros_view.mostrar(repo)
 
     with st.container(key="card_pdf"):
         st.subheader("Relatório para o médico")

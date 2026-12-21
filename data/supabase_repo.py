@@ -11,6 +11,10 @@ from supabase import Client
 
 from core.tempo import agora, para_datetime
 
+
+class ErroBanco(Exception):
+    """Mensagem de recusa vinda de uma função do banco (ex.: 'Só o administrador…')."""
+
 PERFIL_PADRAO = {
     "nome": "", "fonte": "padrao", "paleta": "petroleo", "alerta_cuidador": True,
     "alerta_sonoro": True, "lembrete_agua": False, "cuidador_nome": None,
@@ -151,6 +155,28 @@ class SupabaseRepo:
 
     def historico_acessos(self, paciente_id: str) -> list[dict]:
         return self.c.rpc("historico_acessos", {"p_paciente": paciente_id}).execute().data or []
+
+    # ---------- instituições (Central 3.0, fase 4; regras nas funções do arquivo database/23) ----------
+    def acesso_institucional(self, paciente_id: str, ator_id: str) -> list[dict]:
+        return self.c.rpc("acesso_institucional", {"p_paciente": paciente_id, "p_ator": ator_id}).execute().data or []
+
+    def pacientes_institucionais(self, ator_id: str) -> list[dict]:
+        return self.c.rpc("pacientes_institucionais", {"p_ator": ator_id}).execute().data or []
+
+    def atendentes_institucionais(self, paciente_id: str) -> list[dict]:
+        return self.c.rpc("atendentes_institucionais", {"p_paciente": paciente_id}).execute().data or []
+
+    def rpc_org(self, funcao: str, params: dict):
+        """Chama só as funções de instituição (org_* e paciente_*). O erro vem com a mensagem do banco."""
+        if not funcao.startswith(("org_", "paciente_")):
+            raise ValueError(funcao)
+        try:
+            return self.c.rpc(funcao, params).execute().data
+        except Exception as erro:
+            msg = getattr(erro, "message", None) or (erro.args[0].get("message") if erro.args and isinstance(erro.args[0], dict) else None)
+            if msg:
+                raise ErroBanco(msg) from erro
+            raise
 
     def adotar_dados_antigos(self, usuario_id: str) -> None:
         self.c.rpc("adotar_dados_antigos", {"p_usuario": usuario_id}).execute()

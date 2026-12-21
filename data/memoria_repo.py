@@ -170,6 +170,20 @@ class MemoriaRepo:
             if p["paciente_id"] == paciente_id and p["ator_id"] == ator_id and p["status"] == "ativo":
                 p.update(papel=papel, permissoes=sorted(permissoes), personalizado=True, atualizado_por=por)
 
+    # instituições: só com o banco configurado (modo demonstração não tem)
+    def acesso_institucional(self, paciente_id: str, ator_id: str) -> list[dict]:
+        return []
+
+    def pacientes_institucionais(self, ator_id: str) -> list[dict]:
+        return []
+
+    def atendentes_institucionais(self, paciente_id: str) -> list[dict]:
+        return []
+
+    def rpc_org(self, funcao: str, params: dict):
+        from data.supabase_repo import ErroBanco
+        raise ErroBanco("As instituições só funcionam com o banco de dados configurado.")
+
     def historico_acessos(self, paciente_id: str) -> list[dict]:
         quem = {None: None, paciente_id: "paciente"}
         linhas = []

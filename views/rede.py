@@ -12,7 +12,7 @@ from ui.componentes import chip, e, html, svg, titulo_tela
 from ui.dialogos import editar_cuidador
 from services.autenticacao import SENHA_MINIMA, ErroConta, desconectar_outros, trocar_senha
 from ui.sessao import conta_ativa, sair, token_atual, usuario_atual
-from views import compartilhar, organizacao, telegram
+from views import auditoria, compartilhar, organizacao, telegram
 
 
 def _salvar(repo, campo: str, chave: str) -> None:
@@ -117,6 +117,8 @@ def _sua_conta(repo) -> None:
         st.subheader("Sua conta")
         usuario = usuario_atual() or {}
         html(f'<p class="dc dc-mu">Você entrou como <b style="color:var(--ink)">{e(usuario.get("email", ""))}</b></p>')
+        if not modo_demonstracao():
+            auditoria.da_conta()
         with st.popover("Trocar senha", width="stretch", icon=":material/key:"):
             with st.form("form_trocar_senha", border=False, clear_on_submit=True):
                 atual = st.text_input("Senha atual", type="password", autocomplete="current-password")

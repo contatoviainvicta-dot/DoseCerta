@@ -15,6 +15,7 @@ from services.autenticacao import ErroConta
 from services.compartilhar import _hash, link_convite
 from ui.componentes import chip, e, html, secao, titulo_tela
 from ui.sessao import trocar_conta, usuario_atual
+from views import auditoria
 
 TOM_STATUS = {"ativa": "ok", "pendente": "wa", "revogada": "bad"}
 _NOMES_PERM = dict(org.PERMISSOES_INSTITUICAO)
@@ -346,3 +347,4 @@ def render_painel() -> None:
     _equipes(org_id, dados)
     _membros(org_id, dados)
     _convites(org_id, dados)
+    auditoria.da_instituicao(org_id)

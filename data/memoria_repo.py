@@ -94,20 +94,38 @@ class MemoriaRepo:
             del self.sessoes[k]
 
     # ---------- conta compartilhada ----------
-    def criar_convite(self, codigo_hash: str, paciente_id: str, expira: datetime) -> None:
-        self.convites[codigo_hash] = {"paciente_id": paciente_id, "expira_em": expira, "usado": False}
+    def criar_convite(self, codigo_hash: str, paciente_id: str, expira: datetime, papel: str = "familiar",
+                      criado_por: str | None = None) -> None:
+        self.convites[codigo_hash] = {"paciente_id": paciente_id, "expira_em": expira, "usado": False,
+                                      "papel": papel, "criado_em": agora(), "cancelado": False}
+
+    def listar_convites(self, paciente_id: str) -> list[dict]:
+        return sorted(({"codigo_hash": h, "papel": c.get("papel", "familiar"), "criado_em": c.get("criado_em", agora()),
+                        "expira_em": c["expira_em"]} for h, c in self.convites.items()
+                       if c["paciente_id"] == paciente_id and not c["usado"] and not c.get("cancelado")
+                       and c["expira_em"] > agora()), key=lambda c: c["criado_em"], reverse=True)
+
+    def cancelar_convite(self, paciente_id: str, codigo_hash: str) -> None:
+        c = self.convites.get(codigo_hash)
+        if c and c["paciente_id"] == paciente_id and not c["usado"]:
+            c["cancelado"] = True
 
     def aceitar_convite(self, codigo_hash: str, cuidador_id: str) -> str | None:
         c = self.convites.get(codigo_hash)
-        if not c or c["usado"] or c["expira_em"] < agora() or c["paciente_id"] == cuidador_id:
+        if (not c or c["usado"] or c.get("cancelado") or c["expira_em"] < agora()
+                or c["paciente_id"] == cuidador_id):
             return None
         c["usado"] = True
         if (c["paciente_id"], cuidador_id) not in self.acessos:
             self.acessos.append((c["paciente_id"], cuidador_id))
+        from services.autorizador import PADRAO
+        papel = c.get("papel", "familiar")
         if not self.permissoes_vinculo(c["paciente_id"], cuidador_id):
-            from services.autorizador import PADRAO
-            self.permissoes.append({"paciente_id": c["paciente_id"], "ator_id": cuidador_id, "papel": "familiar",
-                                    "permissoes": sorted(PADRAO["familiar"]), "status": "ativo"})
+            self.permissoes.append({"paciente_id": c["paciente_id"], "ator_id": cuidador_id, "status": "ativo",
+                                    "concedido_em": agora(), "origem": "convite"})
+        for p in self.permissoes:
+            if p["paciente_id"] == c["paciente_id"] and p["ator_id"] == cuidador_id and p["status"] == "ativo":
+                p.update(papel=papel, permissoes=sorted(PADRAO[papel]), personalizado=papel != "familiar")
         return c["paciente_id"]
 
     def ver_convite(self, codigo_hash: str) -> dict | None:
@@ -134,7 +152,8 @@ class MemoriaRepo:
 
     # ---------- permissões por paciente e auditoria (Central 3.0) ----------
     def permissoes_vinculo(self, paciente_id: str, ator_id: str) -> dict | None:
-        return next(({"papel": p["papel"], "permissoes": list(p["permissoes"])} for p in self.permissoes
+        return next(({"papel": p["papel"], "permissoes": list(p["permissoes"]),
+                      "personalizado": p.get("personalizado", False)} for p in self.permissoes
                      if p["paciente_id"] == paciente_id and p["ator_id"] == ator_id and p["status"] == "ativo"),
                     None)
 
@@ -145,6 +164,25 @@ class MemoriaRepo:
 
     def registrar_auditoria(self, dados: dict) -> None:
         self.auditoria.append({**dados, "quando": agora()})
+
+    def definir_permissoes(self, paciente_id: str, ator_id: str, papel: str, permissoes: list[str], por: str) -> None:
+        for p in self.permissoes:
+            if p["paciente_id"] == paciente_id and p["ator_id"] == ator_id and p["status"] == "ativo":
+                p.update(papel=papel, permissoes=sorted(permissoes), personalizado=True, atualizado_por=por)
+
+    def historico_acessos(self, paciente_id: str) -> list[dict]:
+        quem = {None: None, paciente_id: "paciente"}
+        linhas = []
+        for p in self.permissoes:
+            if p["paciente_id"] != paciente_id:
+                continue
+            conta = self._resumo_conta(p["ator_id"])
+            por = p.get("revogado_por")
+            linhas.append({"ator_id": p["ator_id"], "email": conta["email"], "nome": conta["nome"], "papel": p["papel"],
+                           "status": p["status"], "origem": p.get("origem", "convite"),
+                           "concedido_em": p.get("concedido_em", agora()), "revogado_em": p.get("revogado_em"),
+                           "revogado_por_nome": quem.get(por, "a própria pessoa" if por == p["ator_id"] else "outra pessoa")})
+        return sorted(linhas, key=lambda x: x["revogado_em"] or x["concedido_em"], reverse=True)
 
     def adotar_dados_antigos(self, usuario_id: str) -> None:
         pass

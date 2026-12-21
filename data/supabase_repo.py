@@ -84,9 +84,25 @@ class SupabaseRepo:
         q.execute()
 
     # ---------- conta compartilhada ----------
-    def criar_convite(self, codigo_hash: str, paciente_id: str, expira: datetime) -> None:
-        self._t("convites").insert({"codigo_hash": codigo_hash, "paciente_id": paciente_id,
-                                    "expira_em": expira.isoformat()}).execute()
+    def criar_convite(self, codigo_hash: str, paciente_id: str, expira: datetime, papel: str = "familiar",
+                      criado_por: str | None = None) -> None:
+        linha = {"codigo_hash": codigo_hash, "paciente_id": paciente_id, "expira_em": expira.isoformat()}
+        try:
+            self._t("convites").insert({**linha, "papel": papel, "criado_por": criado_por}).execute()
+        except Exception:
+            if papel != "familiar":   # sem o arquivo 22 não dá para guardar o papel: não cria o convite errado
+                raise
+            self._t("convites").insert(linha).execute()
+
+    def listar_convites(self, paciente_id: str) -> list[dict]:
+        """Convites ainda válidos (não usados, não cancelados, não vencidos)."""
+        return (self._t("convites").select("codigo_hash,papel,criado_em,expira_em").eq("paciente_id", paciente_id)
+                .is_("usado_em", "null").is_("cancelado_em", "null").gt("expira_em", agora().isoformat())
+                .order("criado_em", desc=True).execute().data or [])
+
+    def cancelar_convite(self, paciente_id: str, codigo_hash: str) -> None:
+        (self._t("convites").update({"cancelado_em": agora().isoformat()}).eq("paciente_id", paciente_id)
+         .eq("codigo_hash", codigo_hash).is_("usado_em", "null").execute())
 
     def aceitar_convite(self, codigo_hash: str, cuidador_id: str) -> str | None:
         r = self.c.rpc("aceitar_convite", {"p_codigo_hash": codigo_hash, "p_cuidador": cuidador_id}).execute()
@@ -115,7 +131,7 @@ class SupabaseRepo:
 
     # ---------- permissões por paciente e auditoria (Central 3.0) ----------
     def permissoes_vinculo(self, paciente_id: str, ator_id: str) -> dict | None:
-        r = (self._t("permissoes_paciente").select("papel,permissoes").eq("paciente_id", paciente_id)
+        r = (self._t("permissoes_paciente").select("*").eq("paciente_id", paciente_id)
              .eq("ator_id", ator_id).eq("status", "ativo").limit(1).execute())
         return r.data[0] if r.data else None
 
@@ -127,6 +143,14 @@ class SupabaseRepo:
 
     def registrar_auditoria(self, dados: dict) -> None:
         self._t("auditoria_acessos").insert(dados).execute()
+
+    def definir_permissoes(self, paciente_id: str, ator_id: str, papel: str, permissoes: list[str], por: str) -> None:
+        (self._t("permissoes_paciente").update({"papel": papel, "permissoes": sorted(permissoes), "personalizado": True,
+                                                "atualizado_em": agora().isoformat(), "atualizado_por": por})
+         .eq("paciente_id", paciente_id).eq("ator_id", ator_id).eq("status", "ativo").execute())
+
+    def historico_acessos(self, paciente_id: str) -> list[dict]:
+        return self.c.rpc("historico_acessos", {"p_paciente": paciente_id}).execute().data or []
 
     def adotar_dados_antigos(self, usuario_id: str) -> None:
         self.c.rpc("adotar_dados_antigos", {"p_usuario": usuario_id}).execute()

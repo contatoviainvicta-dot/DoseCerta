@@ -14,7 +14,7 @@ from ui.estilo import aplicar_estilo  # noqa: E402
 from ui.sessao import escolher_conta, sincronizar, trocar_conta  # noqa: E402
 from views.compartilhar import aceitar_codigo, cartao_convite  # noqa: E402
 from ui.vigia import vigia  # noqa: E402
-from views import calendario, central, estoque, hoje, login, rede, relatorios  # noqa: E402
+from views import calendario, central, estoque, hoje, login, organizacao, rede, relatorios  # noqa: E402
 
 ABAS = {
     "hoje": ("Início", ":material/home:", hoje.render),
@@ -94,9 +94,11 @@ def main() -> None:
     if "aba" not in st.session_state:
         st.session_state["aba"] = st.query_params.get("aba", "hoje")
     aba = st.session_state["aba"]
-    if aba not in ABAS and not (aba == "central" and len(contas) > 1):
+    if aba not in ABAS and not (aba == "central" and len(contas) > 1) and aba != "organizacao":
         aba = "hoje"
-    if not perfil.iniciado_em and aba != "central":
+    if aba == "organizacao" and not ativa.get("propria"):
+        aba = "hoje"
+    if not perfil.iniciado_em and aba not in ("central", "organizacao"):
         aba = "hoje"
 
     if st.session_state.pop("_negado", None):            # operação bloqueada: não mostra "salvo"
@@ -115,6 +117,8 @@ def main() -> None:
     try:
         if aba == "central":
             central.render(usuario, contas)
+        elif aba == "organizacao":                       # painel do administrador (o banco confere)
+            organizacao.render_painel()
         else:
             ABAS[aba][2](repo, perfil)
     except AcessoNegado as negado:                        # bloqueado durante a tela: avisa uma vez só

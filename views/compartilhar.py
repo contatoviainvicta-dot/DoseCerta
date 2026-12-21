@@ -97,7 +97,16 @@ def _pessoa(conta: dict) -> None:
 
 
 def _tirar_acesso(paciente_id: str, cuidador_id: str, aviso: str) -> None:
-    obter_repositorio().remover_acesso(paciente_id, cuidador_id)
+    quem = (usuario_atual() or {}).get("id")
+    if not quem or quem not in (paciente_id, cuidador_id):   # só o paciente ou o próprio cuidador
+        st.session_state["_aviso_erro"] = "Operação não permitida."
+        return
+    repo = obter_repositorio()
+    try:
+        repo.revogar_vinculo(paciente_id, cuidador_id, quem)   # guarda quem tirou (histórico)
+    except Exception:  # arquivo database/21_central.sql ainda não rodado
+        pass
+    repo.remover_acesso(paciente_id, cuidador_id)
     st.session_state["_aviso"] = aviso
 
 

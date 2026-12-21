@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from core.modelos import Dose, Medicamento, Perfil, SinalVital
-from core.tempo import agora, hoje
+from core.tempo import agora, hoje, para_data
 from services import alertas_inteligentes, injecoes, seguranca
 from services import autorizador as az
 from services.adesao import calcular
@@ -37,10 +37,12 @@ def calcular_alertas(repo, perfil: Perfil, meds: list[Medicamento], doses: list[
 
 
 def resumo_paciente(repo) -> dict:
-    """{"nome", "iniciado", "sem_permissao", "feitas", "total", "proxima" (Dose|None), "alertas", "niveis"}."""
+    """{"nome", "iniciado", "sem_permissao", "feitas", "total", "proxima" (Dose|None), "alertas", "niveis",
+    "atrasadas", "estoque_baixo", "consulta_hoje"}."""
     perfil = Perfil.de_dict(repo.obter_perfil())
     r = {"nome": perfil.nome, "iniciado": bool(perfil.iniciado_em), "sem_permissao": False, "feitas": 0,
-         "total": 0, "proxima": None, "alertas": [], "niveis": {}}
+         "total": 0, "proxima": None, "alertas": [], "niveis": {}, "atrasadas": 0, "estoque_baixo": False,
+         "consulta_hoje": False}
     if not (az.pode(repo, az.VISUALIZAR_MEDICAMENTOS) or az.pode(repo, az.REGISTRAR_DOSES)):
         r["sem_permissao"] = True
         return r
@@ -57,4 +59,11 @@ def resumo_paciente(repo) -> dict:
     r["alertas"] = calcular_alertas(repo, perfil, meds, doses, dia)
     for a in r["alertas"]:
         r["niveis"][a.nivel] = r["niveis"].get(a.nivel, 0) + 1
+    r["atrasadas"] = sum(d.status == "atrasada" for d in abertas)
+    r["estoque_baixo"] = any(a.tipo == "estoque" for a in r["alertas"])
+    if az.pode(repo, az.VISUALIZAR_CONSULTAS):
+        try:
+            r["consulta_hoje"] = any(para_data(c["data"]) == dia for c in repo.listar_consultas(dia))
+        except Exception:  # arquivo database/11 ainda não rodado
+            pass
     return r

@@ -21,3 +21,20 @@ def obter_repositorio(usuario_id: str | None = None):
     if not modo_demonstracao():
         return SupabaseRepo(_cliente_supabase(segredo("SUPABASE_URL"), segredo("SUPABASE_KEY")), usuario_id)
     return MemoriaRepo(st.session_state.setdefault("_dosecerta_memoria", {}), usuario_id)
+
+
+def modo_autorizacao(base) -> str:
+    """Modo da checagem: bloquear ou observar (padrão), lido da tabela configuracoes."""
+    try:
+        return "bloquear" if (base.obter_config("autorizacao_modo") or "").strip() == "bloquear" else "observar"
+    except Exception:
+        return "observar"
+
+
+def obter_repositorio_paciente(ctx, ao_negar=None, em_callback=None):
+    """Repositório do paciente do contexto, com toda chamada conferida pelo autorizador."""
+    from services.autorizador import RepoProtegido
+
+    base = obter_repositorio()
+    return RepoProtegido(obter_repositorio(ctx.paciente_id), ctx, base, modo_autorizacao(base), ao_negar,
+                         em_callback)

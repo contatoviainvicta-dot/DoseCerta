@@ -18,6 +18,8 @@ class MemoriaRepo:
         self.sessoes = armazem.setdefault("sessoes", {})       # resumo da chave -> lembrança
         self.convites = armazem.setdefault("convites", {})
         self.acessos = armazem.setdefault("acessos", [])       # (paciente, cuidador)
+        self.permissoes = armazem.setdefault("permissoes", [])  # histórico de vínculos (Central 3.0)
+        self.auditoria = armazem.setdefault("auditoria", [])
         self.armazem_dados = armazem.setdefault("dados", {})
         self.farmacos = armazem.setdefault("farmaco_cache", {})  # igual para todas as contas
         self.db = armazem.setdefault("dados", {}).setdefault(usuario_id or "-", {})
@@ -102,6 +104,10 @@ class MemoriaRepo:
         c["usado"] = True
         if (c["paciente_id"], cuidador_id) not in self.acessos:
             self.acessos.append((c["paciente_id"], cuidador_id))
+        if not self.permissoes_vinculo(c["paciente_id"], cuidador_id):
+            from services.autorizador import PADRAO
+            self.permissoes.append({"paciente_id": c["paciente_id"], "ator_id": cuidador_id, "papel": "familiar",
+                                    "permissoes": sorted(PADRAO["familiar"]), "status": "ativo"})
         return c["paciente_id"]
 
     def ver_convite(self, codigo_hash: str) -> dict | None:
@@ -124,6 +130,21 @@ class MemoriaRepo:
 
     def remover_acesso(self, paciente_id: str, cuidador_id: str) -> None:
         self.acessos[:] = [a for a in self.acessos if a != (paciente_id, cuidador_id)]
+        self.revogar_vinculo(paciente_id, cuidador_id, None)
+
+    # ---------- permissões por paciente e auditoria (Central 3.0) ----------
+    def permissoes_vinculo(self, paciente_id: str, ator_id: str) -> dict | None:
+        return next(({"papel": p["papel"], "permissoes": list(p["permissoes"])} for p in self.permissoes
+                     if p["paciente_id"] == paciente_id and p["ator_id"] == ator_id and p["status"] == "ativo"),
+                    None)
+
+    def revogar_vinculo(self, paciente_id: str, ator_id: str, por: str | None) -> None:
+        for p in self.permissoes:
+            if p["paciente_id"] == paciente_id and p["ator_id"] == ator_id and p["status"] == "ativo":
+                p.update(status="revogado", revogado_em=agora(), revogado_por=por)
+
+    def registrar_auditoria(self, dados: dict) -> None:
+        self.auditoria.append({**dados, "quando": agora()})
 
     def adotar_dados_antigos(self, usuario_id: str) -> None:
         pass

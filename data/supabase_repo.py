@@ -113,6 +113,21 @@ class SupabaseRepo:
     def remover_acesso(self, paciente_id: str, cuidador_id: str) -> None:
         (self._t("acessos").delete().eq("paciente_id", paciente_id).eq("cuidador_id", cuidador_id).execute())
 
+    # ---------- permissões por paciente e auditoria (Central 3.0) ----------
+    def permissoes_vinculo(self, paciente_id: str, ator_id: str) -> dict | None:
+        r = (self._t("permissoes_paciente").select("papel,permissoes").eq("paciente_id", paciente_id)
+             .eq("ator_id", ator_id).eq("status", "ativo").limit(1).execute())
+        return r.data[0] if r.data else None
+
+    def revogar_vinculo(self, paciente_id: str, ator_id: str, por: str) -> None:
+        """Marca como revogada (a linha fica como histórico)."""
+        (self._t("permissoes_paciente").update({"status": "revogado", "revogado_em": agora().isoformat(),
+                                                "revogado_por": por})
+         .eq("paciente_id", paciente_id).eq("ator_id", ator_id).eq("status", "ativo").execute())
+
+    def registrar_auditoria(self, dados: dict) -> None:
+        self._t("auditoria_acessos").insert(dados).execute()
+
     def adotar_dados_antigos(self, usuario_id: str) -> None:
         self.c.rpc("adotar_dados_antigos", {"p_usuario": usuario_id}).execute()
 

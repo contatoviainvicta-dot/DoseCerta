@@ -71,9 +71,9 @@ html{font-size:%(fs)spx}
 /* faixa à esquerda = estado do cartão: petróleo (normal/informação), verde (concluído), amarelo (atenção),
    vermelho (prioritário), cinza (não administrada) */
 [class*="st-key-dose_tomada"],[class*="st-key-prox_tomada"],[class*="st-key-est_ok"],[class*="st-key-card_proxima_ok"],
-[class*="st-key-card_concluidos"]{border-left-color:var(--ok)!important}
-[class*="st-key-dose_agora"],[class*="st-key-prox_agora"],[class*="st-key-est_atencao"],[class*="st-key-card_avisos_wa"]{border-left-color:var(--amber)!important}
-[class*="st-key-dose_atrasada"],[class*="st-key-prox_atrasada"],[class*="st-key-est_critico"],[class*="st-key-card_avisos_bad"]{border-left-color:var(--bad)!important}
+[class*="st-key-card_concluidos"],[class*="st-key-card_central_ok"]{border-left-color:var(--ok)!important}
+[class*="st-key-dose_agora"],[class*="st-key-prox_agora"],[class*="st-key-est_atencao"],[class*="st-key-card_avisos_wa"],[class*="st-key-card_central_wa"]{border-left-color:var(--amber)!important}
+[class*="st-key-dose_atrasada"],[class*="st-key-prox_atrasada"],[class*="st-key-est_critico"],[class*="st-key-card_avisos_bad"],[class*="st-key-card_central_bad"]{border-left-color:var(--bad)!important}
 [class*="st-key-dose_recusada"]{border-left-color:color-mix(in srgb,var(--mu) 45%%,var(--line))!important}
 [class*="st-key-dose_tomada"]{background:color-mix(in srgb,var(--card) 70%%,var(--oks))}
 [class*="st-key-dose_recusada"]{background:color-mix(in srgb,var(--card) 80%%,var(--line))}

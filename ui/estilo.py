@@ -257,14 +257,21 @@ html{font-size:%(fs)spx}
 .dc-marca .nm{font-size:1.15rem;font-weight:800;letter-spacing:-.025em;color:var(--ink);line-height:1}
 .dc-marca .nm span{color:var(--ok)}
 .dc-marca .tg{display:block;font-size:.72rem;font-weight:600;color:var(--mu);letter-spacing:.02em;margin-top:.2rem}
-/* tablet e computador: o app vira uma janela emoldurada sobre um fundo da marca */
+/* tablet e computador: o app vira uma janela fixa na tela; o conteúdo rola por dentro dela.
+   A moldura é uma camada fixa: borda + sombra enorme que pinta o fundo de fora e esconde o que passa
+   por trás. Ela não recebe toques (pointer-events:none). */
 @media (min-width:640px){
-  .stApp{background:radial-gradient(900px 520px at 50%% -8%%,color-mix(in srgb,var(--p) 16%%,transparent) 0%%,transparent 70%%),
-    linear-gradient(180deg,color-mix(in srgb,var(--p) 9%%,var(--bg)) 0%%,var(--bg) 85%%) fixed}
-  .block-container{margin:1.5rem auto 0;background:var(--bg);border:var(--bw) solid var(--line);border-bottom:none;
-    border-radius:32px 32px 0 0;box-shadow:0 1px 2px rgba(23,43,50,.04),0 30px 70px rgba(17,94,105,.16);
-    min-height:calc(100vh - 1.5rem);padding:0 1.25rem calc(var(--nav-h) + 3rem)!important}
-  .dc-marca{margin:0 -1.25rem .7rem;padding:.95rem 1.25rem .85rem;border-radius:32px 32px 0 0}
+  :root{--fw:min(600px,calc(100vw - 2rem));--fm:1rem}
+  .stApp{background:var(--bg)}
+  body::after{content:"";position:fixed;top:var(--fm);bottom:var(--fm);left:50%%;transform:translateX(-50%%);width:var(--fw);
+    border:2px solid color-mix(in srgb,var(--p) 28%%,var(--line));border-radius:30px;pointer-events:none;z-index:80;
+    box-shadow:0 0 0 100vmax color-mix(in srgb,var(--p) 11%%,var(--bg)),0 24px 60px rgba(17,94,105,.18)}
+  .block-container{width:var(--fw);max-width:var(--fw)!important;margin:0 auto;background:var(--bg);
+    padding:var(--fm) 1.25rem calc(var(--nav-h) + var(--fm) + 2rem)!important}
+  .stElementContainer:has(.dc-marca){top:var(--fm)}
+  .dc-marca{margin:0 -1.25rem .7rem;padding:.95rem 1.25rem .85rem;border-radius:28px 28px 0 0;box-shadow:none}
+  .st-key-nav{bottom:var(--fm)!important;width:var(--fw)!important;max-width:none!important;border-radius:0 0 28px 28px!important;
+    border:none!important;border-top:var(--bw) solid var(--line)!important;box-shadow:none!important;padding-bottom:.45rem!important;z-index:79}
 }
 """
 

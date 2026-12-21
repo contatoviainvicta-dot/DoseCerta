@@ -41,6 +41,20 @@ PADRAO = {
     "cuidador": frozenset({
         VISUALIZAR_MEDICAMENTOS, REGISTRAR_DOSES, VISUALIZAR_HISTORICO_DOSES, REGISTRAR_SINAIS_VITAIS,
         REGISTRAR_SINTOMAS, VISUALIZAR_RELATORIOS, VISUALIZAR_CONSULTAS, VISUALIZAR_ESTOQUE}),
+    # papéis de instituição (arquivo database/23): o paciente ainda escolhe o que libera
+    "supervisor": frozenset({
+        VISUALIZAR_MEDICAMENTOS, REGISTRAR_DOSES, VISUALIZAR_HISTORICO_DOSES, REGISTRAR_SINAIS_VITAIS,
+        REGISTRAR_SINTOMAS, VISUALIZAR_RELATORIOS, VISUALIZAR_CONSULTAS, GERENCIAR_CONSULTAS,
+        VISUALIZAR_ESTOQUE, GERENCIAR_ESTOQUE}),
+    "profissional_saude": frozenset({
+        VISUALIZAR_MEDICAMENTOS, VISUALIZAR_HISTORICO_DOSES, REGISTRAR_SINAIS_VITAIS, REGISTRAR_SINTOMAS,
+        VISUALIZAR_RELATORIOS, VISUALIZAR_CONSULTAS, VISUALIZAR_ESTOQUE}),
+    "admin_institucional": frozenset(),   # administra a instituição, sem dado clínico
+}
+
+NOMES_PAPEL = {
+    "paciente": "Paciente", "familiar": "Familiar", "cuidador": "Cuidador(a)", "supervisor": "Supervisor(a)",
+    "profissional_saude": "Profissional de saúde", "admin_institucional": "Administrador(a)",
 }
 
 DESCRICAO = {
@@ -68,8 +82,10 @@ REGRAS: dict[str, tuple[bool, object]] = {
         "apagar_sessao", "apagar_sessoes", "criar_convite", "aceitar_convite", "ver_convite",
         "listar_pacientes", "remover_acesso", "adotar_dados_antigos", "permissoes_vinculo",
         "revogar_vinculo", "registrar_auditoria", "inserir_doses", "apagar_tudo",
-        "listar_convites", "cancelar_convite", "definir_permissoes", "historico_acessos")},
+        "listar_convites", "cancelar_convite", "definir_permissoes", "historico_acessos",
+        "acesso_institucional", "pacientes_institucionais", "rpc_org")},
     "listar_cuidadores": (False, (VISUALIZAR_RELATORIOS, GERENCIAR_CUIDADORES)),
+    "atendentes_institucionais": (False, (VISUALIZAR_RELATORIOS, GERENCIAR_CUIDADORES)),
     "obter_config": (False, VINCULO),
     "farmaco_cache": (False, VINCULO),          # cache de bulas, igual para todos
     "guardar_farmaco": (True, VINCULO),

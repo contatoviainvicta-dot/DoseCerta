@@ -44,7 +44,22 @@ def montar(base, ator_id: str | None, paciente_id: str | None) -> ContextoAcesso
         pacientes = {str(p["id"]) for p in base.listar_pacientes(ator_id)}
         vinculo = {"papel": "familiar", "permissoes": PADRAO["familiar"]} if paciente_id in pacientes else None
     if not vinculo:
-        return None
+        return _institucional(base, ator_id, paciente_id)
     return ContextoAcesso(ator_id, paciente_id, vinculo["papel"],
                           frozenset(vinculo.get("permissoes") or ()) & TODAS,
                           personalizado=bool(vinculo.get("personalizado")))
+
+
+def _institucional(base, ator_id: str, paciente_id: str) -> ContextoAcesso | None:
+    """Acesso por uma instituição: o banco só devolve linha quando a pessoa é membro ativo, o paciente
+    está atribuído a ela (ou a uma equipe dela) e o paciente autorizou. Vale sempre (personalizado)."""
+    try:
+        linhas = base.acesso_institucional(paciente_id, ator_id) or []
+    except Exception:  # arquivo database/23_organizacoes.sql ainda não rodado
+        return None
+    if not linhas:
+        return None
+    permissoes = frozenset().union(*(frozenset(l.get("permissoes") or ()) for l in linhas)) & TODAS
+    principal = max(linhas, key=lambda l: len(l.get("permissoes") or ()))
+    return ContextoAcesso(ator_id, paciente_id, principal.get("papel") or "cuidador", permissoes,
+                          organizacao_id=str(principal.get("organizacao_id") or "") or None, personalizado=True)

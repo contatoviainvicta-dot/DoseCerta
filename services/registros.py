@@ -31,6 +31,11 @@ def nomes_autores(repo) -> dict[str, str]:
         if _algum(repo, az.VISUALIZAR_RELATORIOS, az.GERENCIAR_CUIDADORES):
             for c in repo.listar_cuidadores(repo.uid):
                 nomes[str(c["id"])] = nome_exibicao(c)
+            try:  # pessoas de instituições (arquivo database/23)
+                for c in repo.atendentes_institucionais(repo.uid):
+                    nomes.setdefault(str(c["id"]), f'{(c.get("nome") or "").split("@")[0]} ({c.get("organizacao")})')
+            except Exception:
+                pass
     except Exception:  # sem permissão de ver a lista: mostra só "outra pessoa"
         pass
     return nomes

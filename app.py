@@ -5,7 +5,9 @@ st.set_page_config(page_title="DoseCerta", page_icon=":material/medication:", la
                    initial_sidebar_state="collapsed")
 
 from core.modelos import Medicamento, Perfil  # noqa: E402
-from data import obter_repositorio  # noqa: E402
+from data import obter_repositorio, obter_repositorio_paciente  # noqa: E402
+from services.autorizador import AcessoNegado  # noqa: E402
+from services.contexto import montar  # noqa: E402
 from services.estoque import precisam_reposicao  # noqa: E402
 from ui.componentes import marca  # noqa: E402
 from ui.estilo import aplicar_estilo  # noqa: E402
@@ -37,6 +39,20 @@ def _seletor_conta(contas: list[dict], ativa: dict) -> None:
                      on_change=lambda: trocar_conta(st.session_state["sel_conta"]))
 
 
+def _avisar_negado(mensagem: str) -> None:
+    """Chamado pelo autorizador quando bloqueia algo (também dentro de botões)."""
+    st.session_state["_aviso_erro"] = mensagem
+    st.session_state["_negado"] = True
+
+
+def _em_callback() -> bool:
+    """True enquanto o Streamlit roda o on_click de um botão (antes de desenhar a página)."""
+    from streamlit.runtime.scriptrunner import get_script_run_ctx
+
+    ctx = get_script_run_ctx()
+    return bool(ctx) and not ctx.has_script_started
+
+
 def main() -> None:
     if convite := st.query_params.get("convite"):      # link de convite do WhatsApp (fica até entrar)
         st.session_state["_convite"] = convite
@@ -55,8 +71,12 @@ def main() -> None:
             convite_pendente = convite
 
     contas, ativa = escolher_conta(usuario)
-    repo = obter_repositorio(ativa["id"])
-    repo.autor = usuario["id"]                            # quem registra (rastreabilidade do relatório)
+    # Contexto montado no servidor (conta logada + vínculo conferido no banco); a tela não escolhe o autor
+    ctx = montar(obter_repositorio(), usuario["id"], ativa["id"])
+    if ctx is None:                                       # vínculo revogado entre a lista e agora
+        trocar_conta(usuario["id"])
+        st.rerun()
+    repo = obter_repositorio_paciente(ctx, ao_negar=_avisar_negado, em_callback=_em_callback)
     try:
         perfil = Perfil.de_dict(repo.obter_perfil())
     except Exception as erro:  # banco fora do ar ou tabelas não criadas
@@ -74,6 +94,8 @@ def main() -> None:
     if not perfil.iniciado_em:
         aba = "hoje"
 
+    if st.session_state.pop("_negado", None):            # operação bloqueada: não mostra "salvo"
+        st.session_state.pop("_aviso", None)
     if aviso := st.session_state.pop("_aviso", None):
         st.toast(aviso, icon=":material/check_circle:")
     if erro := st.session_state.pop("_aviso_erro", None):
@@ -83,10 +105,18 @@ def main() -> None:
     if len(contas) > 1:
         _seletor_conta(contas, ativa)
 
-    ABAS[aba][2](repo, perfil)
+    try:
+        ABAS[aba][2](repo, perfil)
+    except AcessoNegado as negado:                        # bloqueado durante a tela: avisa uma vez só
+        st.session_state.pop("_aviso_erro", None)
+        st.session_state.pop("_negado", None)
+        st.error(str(negado), icon=":material/block:")
 
     if perfil.iniciado_em:
-        n = len(precisam_reposicao([Medicamento.de_dict(m) for m in repo.listar_medicamentos()]))
+        try:
+            n = len(precisam_reposicao([Medicamento.de_dict(m) for m in repo.listar_medicamentos()]))
+        except AcessoNegado:
+            n = 0
         with st.container(key="nav", horizontal=True):
             for chave, (titulo, icone, _) in ABAS.items():
                 rotulo = f"{titulo} ({n})" if chave == "estoque" and n else titulo

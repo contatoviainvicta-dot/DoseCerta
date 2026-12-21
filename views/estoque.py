@@ -10,6 +10,7 @@ from core.tempo import hoje, para_datetime
 from services.alertas import link_compra, link_whatsapp, msg_estoque
 from services.compras import PERIODOS_COMPRA, ItemCompra, montar_lista, texto_telegram
 from services import seguranca
+from services import autorizador as az
 from services.bulas import AVISO_FONTE, FONTE
 from services.estoque import ordenar_por_urgencia
 from services.telegram_envio import enviar_mensagem
@@ -83,8 +84,9 @@ def _lista_compras(repo, perfil: Perfil, meds: list[Medicamento]) -> None:
             st.write("Somar ao estoque:")
             for i in itens:
                 st.markdown(f"- {i.med.nome_completo}: + {plural(i.unidades, i.med.unidade)}")
-            st.button("Confirmar compra", type="primary", width="stretch", key="compras_ok",
-                      on_click=_comprei, args=(repo, itens))
+            if az.pode(repo, az.GERENCIAR_ESTOQUE):
+                st.button("Confirmar compra", type="primary", width="stretch", key="compras_ok",
+                          on_click=_comprei, args=(repo, itens))
 
 
 def _conferir(repo, chave: str, campo: str) -> None:
@@ -178,7 +180,8 @@ def _concluidos(repo, ativos: list[Medicamento]) -> None:
         for m in lista:
             html(f'<div class="dc" style="margin-top:.6rem"><p style="margin:0"><b>{e(m.nome_completo)}</b></p>'
                  f'<p class="dc-mu" style="margin:0;font-size:.9rem">{e(periodo(m))}</p></div>')
-            if st.button(f"Repetir {m.nome}", icon=":material/replay:", width="stretch", key=f"repetir_{m.id}"):
+            if az.pode(repo, az.GERENCIAR_MEDICAMENTOS) and st.button(
+                    f"Repetir {m.nome}", icon=":material/replay:", width="stretch", key=f"repetir_{m.id}"):
                 repetir_tratamento(repo, m)
 
 
@@ -187,7 +190,8 @@ def render(repo, perfil: Perfil) -> None:
     meds = [Medicamento.de_dict(m) for m in repo.listar_medicamentos()]
     if not meds:
         st.info("Nenhum remédio cadastrado.")
-        if st.button("Adicionar remédio", type="primary", width="stretch", key="est_add"):
+        if az.pode(repo, az.GERENCIAR_MEDICAMENTOS) and st.button("Adicionar remédio", type="primary",
+                                                                  width="stretch", key="est_add"):
             novo_medicamento(repo)
         _concluidos(repo, meds)
         return
@@ -220,8 +224,11 @@ def render(repo, perfil: Perfil) -> None:
                 with c2:
                     st.link_button("Comprar", type="primary", width="stretch", url=link_compra(m))
             c3, c4 = st.columns(2)
-            c3.button("Nova caixa", icon=":material/add:", width="stretch", key=f"repor_{m.id}", on_click=_repor, args=(repo, m))
-            if c4.button("Editar", icon=":material/edit:", width="stretch", key=f"editar_{m.id}"):
+            if az.pode(repo, az.GERENCIAR_ESTOQUE):
+                c3.button("Nova caixa", icon=":material/add:", width="stretch", key=f"repor_{m.id}", on_click=_repor,
+                          args=(repo, m))
+            if az.pode(repo, az.GERENCIAR_MEDICAMENTOS) and c4.button("Editar", icon=":material/edit:",
+                                                                      width="stretch", key=f"editar_{m.id}"):
                 editar_medicamento(repo, m)
 
     _concluidos(repo, meds)

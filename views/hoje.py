@@ -1,15 +1,15 @@
 """Tela Hoje: rotina do dia, progresso e marcar doses."""
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta
+from datetime import datetime, time
 
 import streamlit as st
 
 from core.config import FUSO
-from core.modelos import Dose, Medicamento, Perfil, SinalVital
+from core.modelos import Dose, Medicamento, Perfil
 from core.tempo import agora, data_extenso, hoje, minutos, saudacao
-from services import alertas_inteligentes, injecoes, seguranca
-from services.adesao import calcular
+from services import alertas_inteligentes, injecoes, painel
+from services import autorizador as az
 from services.agenda import TURNOS, atrasadas, carregar_recusas, doses_do_dia, mapa_tomadas, resumo, turno_de
 from services.indicadores import JANELA_MIN
 from services.alertas import link_whatsapp, msg_atraso
@@ -264,7 +264,8 @@ def render(repo, perfil: Perfil) -> None:
              f'<span>{sum(d.tomada for d in lista)} de {len(lista)}</span></div>')
         for d in lista:
             _cartao_dose(repo, d, aplicacoes.get((d.med.id, d.horario)))
-    if total and st.button("Adicionar remédio", icon=":material/add:", width="stretch", key="add_remedio"):
+    pode_meds = az.pode(repo, az.GERENCIAR_MEDICAMENTOS)
+    if total and pode_meds and st.button("Adicionar remédio", icon=":material/add:", width="stretch", key="add_remedio"):
         novo_medicamento(repo)
 
     if doses:
@@ -272,16 +273,16 @@ def render(repo, perfil: Perfil) -> None:
 
     agua.cartao(repo, perfil)
 
-    if total and st.button("Registrar um sintoma", icon=":material/sick:", width="stretch", key="hoje_sintoma",
+    if total and az.pode(repo, az.REGISTRAR_SINTOMAS) and st.button("Registrar um sintoma", icon=":material/sick:", width="stretch", key="hoje_sintoma",
                            help="Tontura, náusea, dor de cabeça… fica no diário de sintomas (tela Dados)"):
         registrar_sintoma(repo)
 
-    if not total:
+    if not total and pode_meds:
         st.write("")
         if st.button("Adicionar meu primeiro remédio", type="primary", width="stretch", icon=":material/add:", key="primeiro"):
             novo_medicamento(repo)
 
-    if st.session_state.pop("_abrir_cadastro", False):
+    if st.session_state.pop("_abrir_cadastro", False) and pode_meds:
         novo_medicamento(repo)
 
 
@@ -293,6 +294,8 @@ def _cartao_dose(repo, d: Dose, aplicacao=None) -> None:
 
 def _acoes(repo, d: Dose, aplicacao=None, prefixo: str = "") -> None:
     """Botões do cartão. Mesmas ações de antes; só muda a aparência."""
+    if not az.pode(repo, az.REGISTRAR_DOSES):
+        return
     if d.recusada:
         st.button("Desfazer", type="tertiary", width="stretch", icon=":material/undo:", key=f"{prefixo}desrec_{d.chave}",
                   help="Volta a dose para pendente", on_click=_desfazer_recusa, args=(repo, d))
@@ -318,24 +321,7 @@ def _desfazer_recusa(repo, d: Dose) -> None:
 
 def _alertas(repo, perfil: Perfil, meds: list[Medicamento], doses: list[Dose], dia) -> None:
     """Quadro de alertas informativos (doses pendentes, atrasos recorrentes, remédio acabando, pressão)."""
-    try:
-        ini = dia - timedelta(days=alertas_inteligentes.DIAS_RECORRENCIA)
-        linhas = repo.doses_no_periodo(ini, dia)
-        semana = calcular([Medicamento.de_dict(m) for m in repo.medicamentos_desde(ini)], mapa_tomadas(linhas), dia,
-                          perfil.iniciado_em, n_dias=alertas_inteligentes.DIAS_RECORRENCIA,
-                          recusas=carregar_recusas(repo, ini, dia))
-        sinais = [SinalVital.de_dict(x) for x in
-                  repo.listar_sinais(agora() - timedelta(days=alertas_inteligentes.DIAS_PRESSAO + 1))]
-        aplicacoes = []
-        if any(m.injetavel and m.rotacao_dias for m in meds):
-            aplicacoes = injecoes.listar(repo, agora() - timedelta(days=100)) or []
-        try:  # só com o que já está guardado: a tela Hoje não espera a internet
-            conferir = seguranca.carregar(repo, meds, perfil.alergias, buscar=False).pendentes
-        except Exception:
-            conferir = []
-        lista = alertas_inteligentes.calcular(doses, semana.registros, meds, sinais, dia, agora(), aplicacoes, conferir)
-    except Exception:  # um alerta nunca pode derrubar a tela Hoje
-        lista = alertas_inteligentes.calcular(doses, [], meds, [], dia, agora())
+    lista = painel.calcular_alertas(repo, perfil, meds, doses, dia)
     if not lista:
         return
     icones = {"pendentes": "relogio", "recorrente": "alerta", "estoque": "pilula", "termino": "calendario",

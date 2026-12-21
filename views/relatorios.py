@@ -11,6 +11,8 @@ from core.config import FUSO, DIAS_RELATORIO, META_FREQUENCIA, META_GLICEMIA, ME
 from core.modelos import Consulta, Medicamento, Perfil, SinalVital
 from core.tempo import agora, hoje, para_datetime, quando
 from services import historico, indicadores, injecoes, seguranca, sintomas
+from services import autorizador as az
+from services.autorizador import AcessoNegado
 from services.adesao import autores_das_doses, calcular
 from services.compartilhar import nome_exibicao
 from services.agenda import carregar_recusas, mapa_tomadas
@@ -49,6 +51,14 @@ CORES_IND = {"adesao": "#257DE0", "pontualidade": "#F47230", "continuidade": "#0
 
 def render(repo, perfil: Perfil) -> None:
     titulo_tela("Dados e relatórios", "Adesão, sinais vitais, sintomas, injeções e relatório para o médico")
+    try:  # relatórios e PDF seguem a permissão (conferida no servidor e registrada na auditoria)
+        if hasattr(repo, "exigir"):
+            repo.exigir(az.VISUALIZAR_RELATORIOS, "ver_relatorios")
+    except AcessoNegado as negado:
+        st.session_state.pop("_aviso_erro", None)   # já mostrado aqui
+        st.session_state.pop("_negado", None)
+        st.info(str(negado), icon=":material/lock:")
+        return
     dia = hoje()
     escolha = st.segmented_control("Período", list(PERIODOS), default=f"{DIAS_RELATORIO} dias", key="periodo_rel",
                                    width="stretch", label_visibility="collapsed") or f"{DIAS_RELATORIO} dias"

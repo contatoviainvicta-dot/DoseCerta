@@ -5,7 +5,11 @@ import streamlit as st
 
 from data import obter_repositorio
 from services.autenticacao import ErroConta
-from services.compartilhar import (CONVITE_HORAS, ERRO_PROPRIO, aceitar, consultar, gerar_convite, link_convite,
+from core.config import FUSO
+from core.tempo import para_datetime
+from services.autorizador import PADRAO
+from services.compartilhar import (CONVITE_HORAS, ERRO_PROPRIO, PAPEIS, PERMISSOES_EDITAVEIS, _hash, aceitar,
+                                   cancelar_convite, consultar, definir_permissoes, gerar_convite, link_convite,
                                    mensagem_whatsapp, nome_exibicao)
 from ui.componentes import e, html
 from ui.sessao import sair, trocar_conta, usuario_atual
@@ -125,12 +129,114 @@ def render(ativa: dict) -> None:
             st.caption(type(erro).__name__)
 
 
+def _papel_nome(papel: str) -> str:
+    return PAPEIS.get(papel, (papel.title(),))[0]
+
+
+def _quando(valor) -> str:
+    return para_datetime(valor).astimezone(FUSO).strftime("%d/%m %H:%M") if valor else ""
+
+
+def _salvar_permissoes(paciente_id: str, ator_id: str, nome: str) -> None:
+    k = f"perm_{ator_id}_"
+    papel = st.session_state.get(k + "papel") or "familiar"
+    if st.session_state.get(k + "padrao"):
+        escolhidas = [p for p, _ in PERMISSOES_EDITAVEIS if p in PADRAO[papel]]
+    else:
+        escolhidas = [p for p, _ in PERMISSOES_EDITAVEIS if st.session_state.get(k + p)]
+    try:
+        definir_permissoes(obter_repositorio(), (usuario_atual() or {}).get("id"), paciente_id, ator_id, papel,
+                           escolhidas)
+        st.session_state["_aviso"] = f"Permissões de {nome} atualizadas"
+    except ErroConta as erro:
+        st.session_state["_aviso_erro"] = str(erro)
+
+
+def _permissoes(repo, usuario: dict, c: dict) -> None:
+    """Popover com o papel e as permissões de uma pessoa que acompanha o paciente."""
+    nome, ator = nome_exibicao(c), str(c["id"])
+    atual = repo.permissoes_vinculo(usuario["id"], ator) or {"papel": "familiar", "permissoes": []}
+    with st.popover("Permissões", width="stretch", icon=":material/tune:"):
+        with st.form(key=f"form_perm_{ator}", border=False):
+            quem = nome if c.get("nome") else "esta pessoa"     # e-mail viraria link
+            html(f'<p class="dc" style="margin:0"><b>O que {e(quem)} pode fazer</b></p>')
+            papeis = list(PAPEIS)
+            st.radio("Papel", papeis, index=papeis.index(atual["papel"]) if atual["papel"] in papeis else 0,
+                     format_func=_papel_nome, key=f"perm_{ator}_papel", horizontal=True)
+            st.checkbox("Usar as permissões padrão do papel escolhido", key=f"perm_{ator}_padrao")
+            st.caption("Ou marque uma por uma:")
+            for perm, rotulo in PERMISSOES_EDITAVEIS:
+                st.checkbox(rotulo, value=perm in atual["permissoes"], key=f"perm_{ator}_{perm}")
+            st.caption("Só você pode convidar ou tirar pessoas e mexer no Telegram.")
+            st.form_submit_button("Salvar", type="primary", width="stretch", on_click=_salvar_permissoes,
+                                  args=(usuario["id"], ator, nome))
+
+
+def _gerar_convite(paciente_id: str) -> None:
+    papel = st.session_state.get("convite_papel") or st.session_state.get("_convite_papel") or "familiar"
+    repo = obter_repositorio()
+    try:
+        codigo = gerar_convite(repo, paciente_id, papel)
+    except Exception:  # arquivo database/22 ainda não rodado: só convite de familiar
+        codigo, papel = gerar_convite(repo, paciente_id), "familiar"
+    st.session_state["_convite_gerado"], st.session_state["_convite_papel"] = codigo, papel
+
+
+def _cancelar_convite(paciente_id: str, codigo_hash: str) -> None:
+    try:
+        cancelar_convite(obter_repositorio(), (usuario_atual() or {}).get("id"), paciente_id, codigo_hash)
+    except ErroConta as erro:
+        st.session_state["_aviso_erro"] = str(erro)
+        return
+    gerado = st.session_state.get("_convite_gerado")
+    if gerado and _hash(gerado) == codigo_hash:
+        st.session_state.pop("_convite_gerado", None)
+    st.session_state["_aviso"] = "Convite cancelado: o código não vale mais"
+
+
+def _convites_pendentes(repo, usuario: dict) -> None:
+    pendentes = repo.listar_convites(usuario["id"])
+    if not pendentes:
+        return
+    st.markdown("**Convites ainda não usados**")
+    for cv in pendentes:
+        with st.container(horizontal=True, vertical_alignment="center"):
+            html(f'<p class="dc" style="margin:0;flex:1"><b>{e(_papel_nome(cv["papel"]))}</b>'
+                 f'<br><span class="dc-mu" style="font-size:.88rem">Criado {e(_quando(cv["criado_em"]))} · '
+                 f'vale até {e(_quando(cv["expira_em"]))}</span></p>')
+            st.button("Cancelar", key=f"cancelar_cv_{cv['codigo_hash'][-12:]}", icon=":material/block:",
+                      on_click=_cancelar_convite, args=(usuario["id"], cv["codigo_hash"]))
+
+
+def _historico(repo, usuario: dict) -> None:
+    linhas = repo.historico_acessos(usuario["id"])
+    if not linhas:
+        return
+    with st.expander("Histórico de acessos"):
+        for h in linhas:
+            nome = nome_exibicao(h)
+            if h["status"] == "ativo":
+                situacao = f"acompanha desde {_quando(h['concedido_em'])}"
+            else:
+                por = f" (por {h['revogado_por_nome']})" if h.get("revogado_por_nome") else ""
+                situacao = f"de {_quando(h['concedido_em'])} até {_quando(h['revogado_em'])}{por}"
+            html(f'<p class="dc" style="margin:.3rem 0"><b>{e(nome)}</b> · {e(_papel_nome(h["papel"]))}'
+                 f'<br><span class="dc-mu" style="font-size:.88rem">{e(situacao)}</span></p>')
+        st.caption("O histórico fica guardado mesmo depois de tirar o acesso.")
+
+
 def _meus_cuidadores(repo, usuario: dict) -> None:
     cuidadores = repo.listar_cuidadores(usuario["id"])
+    central_ok = True
     if cuidadores:
         st.markdown("**Quem acompanha você**")
         for c in cuidadores:
             _pessoa(c)
+            if central_ok:
+                try:
+                    _permissoes(repo, usuario, c)
+                except Exception:  # arquivos database/21 e 22 ainda não rodados
+                    central_ok = False
             with st.popover("Tirar acesso", width="stretch", icon=":material/person_remove:"):
                 st.write(f"{nome_exibicao(c)} não vai mais ver nem marcar os seus remédios.")
                 st.button("Confirmar", type="primary", width="stretch", key=f"tirar_{c['id']}",
@@ -141,11 +247,18 @@ def _meus_cuidadores(repo, usuario: dict) -> None:
                  "de qualquer lugar.")
 
     codigo = st.session_state.get("_convite_gerado")
-    if st.button("Gerar código de convite" if not codigo else "Gerar outro código", width="stretch",
-                 type="secondary" if codigo else "primary", icon=":material/key:", key="gerar_convite"):
-        st.session_state["_convite_gerado"] = codigo = gerar_convite(repo, usuario["id"])
+    if not codigo:
+        papel = st.segmented_control("Quem vai entrar", list(PAPEIS), default="familiar", format_func=_papel_nome,
+                                     key="convite_papel", width="stretch") or "familiar"
+        st.caption(PAPEIS[papel][1])
+    else:
+        papel = st.session_state.get("_convite_papel", "familiar")
+    st.button("Gerar código de convite" if not codigo else "Gerar outro código", width="stretch",
+              type="secondary" if codigo else "primary", icon=":material/key:", key="gerar_convite",
+              on_click=_gerar_convite, args=(usuario["id"],))
     if codigo:
-        html(f'<div class="dc" style="text-align:center;margin:.6rem 0"><p class="dc-mu" style="margin:0">Código de convite</p>'
+        html(f'<div class="dc" style="text-align:center;margin:.6rem 0"><p class="dc-mu" style="margin:0">Código de convite'
+             f' · {e(_papel_nome(papel))}</p>'
              f'<p style="font-size:2rem;font-weight:800;letter-spacing:.12em;margin:0">{e(codigo)}</p>'
              f'<p class="dc-mu" style="margin:0;font-size:.9rem">Vale {CONVITE_HORAS} horas e só uma vez</p></div>')
         link = link_convite(st.context.url, codigo)
@@ -154,6 +267,12 @@ def _meus_cuidadores(repo, usuario: dict) -> None:
                        url=f"https://wa.me/?text={mensagem_whatsapp(perfil_nome, codigo, link)}")
         st.caption("A pessoa abre o link, entra (ou cria a conta dela) e pronto. Se preferir, passe só o código: "
                    "ela digita em **Rede › Conta compartilhada**.")
+    if central_ok:
+        try:
+            _convites_pendentes(repo, usuario)
+            _historico(repo, usuario)
+        except Exception:  # arquivos database/21 e 22 ainda não rodados
+            pass
 
 
 def _quem_acompanho(repo, usuario: dict) -> None:

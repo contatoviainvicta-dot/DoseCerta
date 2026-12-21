@@ -1,5 +1,6 @@
 """Consultas e exames: cartão na tela Relatórios e aviso na tela Hoje."""
 from __future__ import annotations
+from services import autorizador as az
 
 from datetime import timedelta
 
@@ -27,6 +28,8 @@ def _ir_para_relatorios() -> None:
 
 
 def aviso_hoje(repo) -> None:
+    if not az.pode(repo, az.VISUALIZAR_CONSULTAS):
+        return
     dia = hoje()
     proximas = [c for c in (_carregar(repo, dia) or []) if c.dias_ate(dia) <= DIAS_AVISO_HOJE]
     if not proximas:
@@ -45,6 +48,8 @@ def aviso_hoje(repo) -> None:
 
 
 def cartao(repo) -> None:
+    if not az.pode(repo, az.VISUALIZAR_CONSULTAS):
+        return
     dia = hoje()
     with st.container(key="card_consultas"):
         st.subheader("Consultas, exames e vacinas")
@@ -58,7 +63,7 @@ def cartao(repo) -> None:
             st.caption("Nenhum compromisso marcado. Cadastre consultas, exames e vacinas para receber aviso na véspera.")
         for c in proximas:
             _item(repo, c, dia)
-        if st.button("Nova consulta, exame ou vacina", type="primary", width="stretch", icon=":material/event:",
+        if az.pode(repo, az.GERENCIAR_CONSULTAS) and st.button("Nova consulta, exame ou vacina", type="primary", width="stretch", icon=":material/event:",
                      key="consulta_nova"):
             nova_consulta(repo)
         if anteriores:
@@ -75,5 +80,6 @@ def _item(repo, c: Consulta, dia) -> None:
          f'<p style="margin:.3rem 0 0"><b>{e(c.titulo)}</b></p>'
          + (f'<p class="dc-mu" style="margin:0;font-size:.9rem">{e(detalhes)}</p>' if detalhes else "")
          + '</div>')
-    if st.button("Editar", icon=":material/edit:", width="stretch", key=f"consulta_ed_{c.id}"):
+    if az.pode(repo, az.GERENCIAR_CONSULTAS) and st.button("Editar", icon=":material/edit:", width="stretch",
+                                                            key=f"consulta_ed_{c.id}"):
         editar_consulta(repo, c)

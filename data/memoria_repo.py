@@ -6,7 +6,7 @@ estiver aberta. Segue as mesmas regras do banco, inclusive o ajuste de estoque.
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from core.tempo import agora, para_data, para_datetime
 from data.supabase_repo import PERFIL_PADRAO
@@ -20,6 +20,7 @@ class MemoriaRepo:
         self.acessos = armazem.setdefault("acessos", [])       # (paciente, cuidador)
         self.permissoes = armazem.setdefault("permissoes", [])  # histórico de vínculos (Central 3.0)
         self.auditoria = armazem.setdefault("auditoria", [])
+        self.tentativas = armazem.setdefault("tentativas_login", {})   # resumo do e-mail -> situação
         self.armazem_dados = armazem.setdefault("dados", {})
         self.farmacos = armazem.setdefault("farmaco_cache", {})  # igual para todas as contas
         self.db = armazem.setdefault("dados", {}).setdefault(usuario_id or "-", {})
@@ -51,6 +52,38 @@ class MemoriaRepo:
 
     def registrar_acesso(self, usuario_id: str) -> None:
         pass
+
+    # limite de tentativas de login (igual às funções do arquivo database/24)
+    def login_situacao(self, chave: str) -> datetime | None:
+        ate = self.tentativas.get(chave, {}).get("bloqueado_ate")
+        return ate if ate and ate > agora() else None
+
+    def login_falhou(self, chave: str, usuario_id: str | None, limite: int = 5, minutos: int = 15) -> datetime | None:
+        t = self.tentativas.setdefault(chave, {"falhas": 0, "ultima": agora()})
+        t["falhas"] = 1 if t["ultima"] < agora() - timedelta(minutes=minutos) else t["falhas"] + 1
+        t["ultima"] = agora()
+        if t["falhas"] < limite:
+            return None
+        t["falhas"], t["bloqueado_ate"] = 0, agora() + timedelta(minutes=minutos)
+        if usuario_id:
+            self.auditoria.append({"id": len(self.auditoria) + 1, "quando": agora(), "ator_id": None,
+                                   "paciente_id": usuario_id, "acao": "login_bloqueado", "resultado": "negado"})
+        return t["bloqueado_ate"]
+
+    def login_ok(self, chave: str) -> None:
+        self.tentativas.pop(chave, None)
+
+    def atividade_conta(self, paciente_id: str, dias: int = 30) -> list[dict]:
+        desde = agora() - timedelta(days=max(1, min(dias, 365)))
+        linhas = [a for a in self.auditoria if a.get("paciente_id") == paciente_id
+                  and a.get("ator_id") != paciente_id and para_datetime(a.get("quando") or agora()) > desde]
+        saida = []
+        for a in sorted(linhas, key=lambda a: para_datetime(a.get("quando") or agora()), reverse=True)[:200]:
+            ator = self._resumo_conta(a["ator_id"]) if a.get("ator_id") else None
+            saida.append({"quando": a.get("quando") or agora(), "ator_id": a.get("ator_id"),
+                          "ator": (ator["nome"] or ator["email"]) if ator else None, "organizacao": None,
+                          "acao": a["acao"], "permissao": a.get("permissao"), "resultado": a["resultado"]})
+        return saida
 
     def _conta(self, usuario_id: str) -> dict | None:
         return next((c for c in self.contas.values() if c["id"] == usuario_id), None)

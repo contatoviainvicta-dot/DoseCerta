@@ -43,6 +43,21 @@ class SupabaseRepo:
     def registrar_acesso(self, usuario_id: str) -> None:
         self._t("usuarios").update({"ultimo_acesso": agora().isoformat()}).eq("id", usuario_id).execute()
 
+    # ---------- limite de tentativas de login (arquivo database/24) ----------
+    def login_situacao(self, chave: str) -> datetime | None:
+        r = self.c.rpc("login_situacao", {"p_chave": chave}).execute().data
+        return para_datetime(r) if r else None
+
+    def login_falhou(self, chave: str, usuario_id: str | None) -> datetime | None:
+        r = self.c.rpc("login_falhou", {"p_chave": chave, "p_usuario": usuario_id}).execute().data
+        return para_datetime(r) if r else None
+
+    def login_ok(self, chave: str) -> None:
+        self.c.rpc("login_ok", {"p_chave": chave}).execute()
+
+    def atividade_conta(self, paciente_id: str, dias: int = 30) -> list[dict]:
+        return self.c.rpc("atividade_conta", {"p_paciente": paciente_id, "p_dias": dias}).execute().data or []
+
     def salvar_senha(self, usuario_id: str, senha_hash: str) -> None:
         """Grava a senha nova e invalida qualquer código de recuperação."""
         self._t("usuarios").update({"senha_hash": senha_hash, "codigo_hash": None, "codigo_expira": None,

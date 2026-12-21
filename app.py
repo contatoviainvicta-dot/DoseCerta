@@ -14,7 +14,7 @@ from ui.estilo import aplicar_estilo  # noqa: E402
 from ui.sessao import escolher_conta, sincronizar, trocar_conta  # noqa: E402
 from views.compartilhar import aceitar_codigo, cartao_convite  # noqa: E402
 from ui.vigia import vigia  # noqa: E402
-from views import calendario, estoque, hoje, login, rede, relatorios  # noqa: E402
+from views import calendario, central, estoque, hoje, login, rede, relatorios  # noqa: E402
 
 ABAS = {
     "hoje": ("Início", ":material/home:", hoje.render),
@@ -34,9 +34,12 @@ def _seletor_conta(contas: list[dict], ativa: dict) -> None:
     """Quem acompanha outra pessoa escolhe de quem são os remédios na tela."""
     ids = [c["id"] for c in contas]
     nomes = {c["id"]: c["nome"] for c in contas}
-    with st.container(key="seletor_conta"):
+    with st.container(key="seletor_conta", horizontal=True, vertical_alignment="bottom"):
         st.selectbox("Remédios de", ids, index=ids.index(ativa["id"]), format_func=nomes.get, key="sel_conta",
                      on_change=lambda: trocar_conta(st.session_state["sel_conta"]))
+        st.button("Central", icon=":material/dashboard:", key="ir_central", help="Central de cuidados: todos que "
+                  "você acompanha", type="primary" if st.session_state.get("aba") == "central" else "secondary",
+                  on_click=ir_para, args=("central",))
 
 
 def _avisar_negado(mensagem: str) -> None:
@@ -90,8 +93,10 @@ def main() -> None:
     marca()
     if "aba" not in st.session_state:
         st.session_state["aba"] = st.query_params.get("aba", "hoje")
-    aba = st.session_state["aba"] if st.session_state["aba"] in ABAS else "hoje"
-    if not perfil.iniciado_em:
+    aba = st.session_state["aba"]
+    if aba not in ABAS and not (aba == "central" and len(contas) > 1):
+        aba = "hoje"
+    if not perfil.iniciado_em and aba != "central":
         aba = "hoje"
 
     if st.session_state.pop("_negado", None):            # operação bloqueada: não mostra "salvo"
@@ -106,7 +111,10 @@ def main() -> None:
         _seletor_conta(contas, ativa)
 
     try:
-        ABAS[aba][2](repo, perfil)
+        if aba == "central":
+            central.render(usuario, contas)
+        else:
+            ABAS[aba][2](repo, perfil)
     except AcessoNegado as negado:                        # bloqueado durante a tela: avisa uma vez só
         st.session_state.pop("_aviso_erro", None)
         st.session_state.pop("_negado", None)

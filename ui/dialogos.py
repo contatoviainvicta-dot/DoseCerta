@@ -13,6 +13,7 @@ from core.modelos import (DIAS_SEMANA, FREQUENCIAS, TIPOS_CONSULTA, Consulta, Do
 from core.tempo import agora, hoje
 from core.farmacos import ALERGIAS_COMUNS, conhecida
 from services import historico, injecoes, leitor_receita, seguranca, sintomas, tratamentos
+from services import registros
 
 
 def _hora(txt: str) -> time:
@@ -548,7 +549,10 @@ def registrar_aplicacao(repo, med: Medicamento, horario: str | None = None, toma
             st.error("O horário não pode ser no futuro.")
             return
         if horario and not tomada:
-            repo.marcar_dose(med.id, hoje(), horario, quando)
+            if aviso := registros.registrar_dose(repo, med.id, hoje(), horario, quando):
+                st.warning(aviso + " A aplicação não foi registrada de novo: confira antes de aplicar.",
+                           icon=":material/group:")
+                return
         repo.registrar_aplicacao(injecoes.dados(med.id, quando, local, lado, obs, horario))
         st.session_state["_aviso"] = f"Aplicação registrada: {injecoes.nome_local(local.strip(), lado)}"
         for k in APL_CHAVES:

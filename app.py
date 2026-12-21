@@ -105,6 +105,8 @@ def main() -> None:
         st.toast(aviso, icon=":material/check_circle:")
     if erro := st.session_state.pop("_aviso_erro", None):
         st.error(erro, icon=":material/error:")
+    if info := st.session_state.pop("_aviso_info", None):    # ex.: dose já registrada por outra pessoa
+        st.info(info, icon=":material/group:")
     if convite_pendente:
         cartao_convite(convite_pendente)
     if len(contas) > 1:

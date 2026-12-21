@@ -116,9 +116,9 @@ def _detalhe(repo, info: calendario.DiaCalendario, dia_hoje: date, aplicacoes: l
         st.markdown(f"**Remédios ({len(info.doses)} {'dose' if len(info.doses) == 1 else 'doses'})**")
         for x in info.doses:
             if x.tomada:
-                situacao = chip(f"Tomada às {x.tomado_em.astimezone(FUSO):%H:%M}", "ok")
+                situacao = chip(f"Registrada às {x.tomado_em.astimezone(FUSO):%H:%M}", "ok")
             elif x.recusada:
-                situacao = chip(f"Não tomada: {x.recusa}", "")
+                situacao = chip(f"Não administrada: {x.recusa}", "mu")
             elif d < dia_hoje or (d == dia_hoje and x.status == "atrasada"):
                 situacao = chip("Sem registro", "bad")
             else:

@@ -67,7 +67,8 @@ REGRAS: dict[str, tuple[bool, object]] = {
         "contar_tentativa", "telegram_da_conta", "criar_sessao", "buscar_sessao", "renovar_sessao",
         "apagar_sessao", "apagar_sessoes", "criar_convite", "aceitar_convite", "ver_convite",
         "listar_pacientes", "remover_acesso", "adotar_dados_antigos", "permissoes_vinculo",
-        "revogar_vinculo", "registrar_auditoria", "inserir_doses", "apagar_tudo")},
+        "revogar_vinculo", "registrar_auditoria", "inserir_doses", "apagar_tudo",
+        "listar_convites", "cancelar_convite", "definir_permissoes", "historico_acessos")},
     "listar_cuidadores": (False, (VISUALIZAR_RELATORIOS, GERENCIAR_CUIDADORES)),
     "obter_config": (False, VINCULO),
     "farmaco_cache": (False, VINCULO),          # cache de bulas, igual para todos
@@ -159,6 +160,13 @@ class RepoProtegido:
     def contexto(self):
         return self._ctx
 
+    def exigir(self, permissao: str, acao: str) -> None:
+        """Confere uma permissão antes de uma ação que não é uma operação do repositório (ex.: exportar PDF)."""
+        if self._sem_vinculo:
+            self._negar(acao, None, SEM_VINCULO, duro=True)
+        if not self._ctx.pode(permissao):
+            self._negar(acao, permissao, f"Você não tem permissão para {DESCRICAO[permissao]} desta conta.")
+
     def __setattr__(self, nome, valor):
         raise AttributeError(f"repositório protegido: '{nome}' não pode ser alterado")
 
@@ -207,14 +215,19 @@ class RepoProtegido:
             for campo in kwargs:
                 p = _permissao_campo(campo)
                 if not ctx.pode(p):
-                    self._negar(nome, p, f"Você não tem permissão para {DESCRICAO[p]} desta conta.")
+                    self._negar(nome, p, f"Você não tem permissão para {DESCRICAO[p]} desta conta.",
+                                personalizado=ctx.personalizado)
             return
         if aceitas and not any(ctx.pode(p) for p in aceitas):
             p = aceitas[0]
-            self._negar(nome, p, f"Você não tem permissão para {DESCRICAO[p]} desta conta.")
+            self._negar(nome, p, f"Você não tem permissão para {DESCRICAO[p]} desta conta.",
+                        personalizado=ctx.personalizado)
 
-    def _negar(self, nome: str, permissao: str | None, mensagem: str, duro: bool = False) -> None:
-        bloqueia = duro or self._bloquear
+    def _negar(self, nome: str, permissao: str | None, mensagem: str, duro: bool = False,
+               personalizado: bool | None = None) -> None:
+        if personalizado is None:
+            personalizado = self._ctx.personalizado
+        bloqueia = duro or self._bloquear or personalizado
         chave = (nome, permissao, bloqueia)
         if chave not in self._registrados:                    # uma linha por operação, por execução
             self._registrados.add(chave)
@@ -231,3 +244,9 @@ class RepoProtegido:
         if self._ao_negar:
             self._ao_negar(mensagem)
         raise AcessoNegado(mensagem)
+
+
+def pode(repo, permissao: str) -> bool:
+    """Para a tela decidir se mostra um botão. Só conveniência: a regra vale no RepoProtegido."""
+    ctx = getattr(repo, "contexto", None)
+    return ctx is None or ctx.pode(permissao)

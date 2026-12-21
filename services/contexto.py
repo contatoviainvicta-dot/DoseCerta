@@ -18,6 +18,7 @@ class ContextoAcesso:
     papel: str                         # paciente | familiar | cuidador | ...
     permissoes: frozenset = field(default_factory=frozenset)
     organizacao_id: str | None = None  # Fase 4 (central institucional)
+    personalizado: bool = False        # o paciente escolheu as permissões: valem sempre, mesmo no modo "observar"
 
     @property
     def titular(self) -> bool:
@@ -45,4 +46,5 @@ def montar(base, ator_id: str | None, paciente_id: str | None) -> ContextoAcesso
     if not vinculo:
         return None
     return ContextoAcesso(ator_id, paciente_id, vinculo["papel"],
-                          frozenset(vinculo.get("permissoes") or ()) & TODAS)
+                          frozenset(vinculo.get("permissoes") or ()) & TODAS,
+                          personalizado=bool(vinculo.get("personalizado")))

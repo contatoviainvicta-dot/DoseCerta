@@ -67,11 +67,48 @@ def cadastrar(repo, email: str, senha: str, confirmacao: str) -> dict:
     return {"id": usuario["id"], "email": usuario["email"]}
 
 
+# ---------- limite de tentativas (arquivo database/24) ----------
+LOGIN_TENTATIVAS = 5         # senhas erradas seguidas…
+LOGIN_BLOQUEIO_MIN = 15      # …bloqueiam o e-mail por 15 minutos
+
+
+def _chave_login(email: str) -> str:
+    """Resumo do e-mail: o banco não guarda o e-mail de quem errou a senha."""
+    return "sha256$" + hashlib.sha256(normalizar_email(email).encode()).hexdigest()
+
+
+def _erro_bloqueio(ate) -> ErroConta:
+    minutos = max(1, int((para_datetime(ate) - agora()).total_seconds() // 60) + 1)
+    return ErroConta(f"Muitas tentativas com senha errada. Por segurança, espere {minutos} min e tente de novo, "
+                     "ou use Esqueci minha senha.")
+
+
+def _situacao(repo, chave: str):
+    try:
+        return repo.login_situacao(chave)
+    except Exception:   # arquivo database/24 ainda não rodado: entra sem o limite
+        return None
+
+
 def entrar(repo, email: str, senha: str) -> dict:
     email = normalizar_email(email)
+    chave = _chave_login(email)
+    if email and (ate := _situacao(repo, chave)):
+        raise _erro_bloqueio(ate)          # mesmo texto exista a conta ou não
     usuario = repo.buscar_usuario(email) if email else None
     if not senha_confere(senha, usuario["senha_hash"] if usuario else _HASH_FALSO) or not usuario:
+        if email:
+            try:
+                ate = repo.login_falhou(chave, usuario["id"] if usuario else None)
+            except Exception:
+                ate = None
+            if ate:
+                raise _erro_bloqueio(ate)
         raise ErroConta("E-mail ou senha incorretos.")
+    try:
+        repo.login_ok(chave)
+    except Exception:
+        pass
     repo.registrar_acesso(usuario["id"])
     return {"id": usuario["id"], "email": usuario["email"]}
 
@@ -165,4 +202,8 @@ def redefinir_com_codigo(repo, email: str, codigo: str, nova: str, confirmacao: 
     _conferir_nova(nova, confirmacao)
     repo.salvar_senha(usuario["id"], gerar_hash(nova))
     _apagar_sessoes(repo, usuario["id"])          # senha nova: desconecta todos os aparelhos
+    try:
+        repo.login_ok(_chave_login(usuario["email"]))   # quem provou ser dono da conta sai do bloqueio
+    except Exception:
+        pass
     return {"id": usuario["id"], "email": usuario["email"]}

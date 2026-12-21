@@ -137,8 +137,15 @@ def escolher_conta(usuario: dict) -> tuple[list[dict], dict]:
         pacientes = obter_repositorio().listar_pacientes(usuario["id"])
     except Exception:  # arquivo database/10_compartilhar.sql ainda não rodado
         pacientes = []
+    try:  # pacientes que a pessoa acompanha por uma instituição (arquivo database/23)
+        ja = {str(p["id"]) for p in pacientes}
+        pacientes = pacientes + [p for p in obter_repositorio().pacientes_institucionais(usuario["id"])
+                                 if str(p["id"]) not in ja]
+    except Exception:
+        pass
     contas = [{"id": usuario["id"], "nome": "Minha conta", "propria": True}] + [
-        {"id": str(p["id"]), "nome": nome_exibicao(p), "propria": False} for p in pacientes]
+        {"id": str(p["id"]), "nome": nome_exibicao(p), "propria": False, "org": p.get("organizacao")}
+        for p in pacientes]
     ids = [c["id"] for c in contas]
     atual = st.session_state.get("_conta_ativa")
     if atual not in ids:

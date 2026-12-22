@@ -16,7 +16,10 @@ funcoes(assinatura, arquivo) as (values
   ('public.historico_acessos(uuid)','22'), ('public.org_criar(uuid,text,text)','23'),
   ('public.acesso_institucional(uuid,uuid)','23'), ('public.pacientes_institucionais(uuid)','23'),
   ('public.atendentes_institucionais(uuid)','23'), ('public.login_falhou(text,uuid,integer,integer)','24'),
-  ('public.atividade_conta(uuid,integer)','24'), ('public.org_atividade(uuid,uuid,integer)','24')),
+  ('public.atividade_conta(uuid,integer)','24'), ('public.org_atividade(uuid,uuid,integer)','24'),
+  ('public.revisao_vinculos(uuid)','27'), ('public.confirmar_vinculo(uuid,uuid)','27'),
+  ('public.central_lote(uuid,uuid[],date,date,timestamptz,timestamptz)','29'),
+  ('public.org_historico_atribuicoes(uuid,uuid,integer)','30')),
 checagens(ordem, item, situacao, detalhe) as (
   -- 1. cada tabela existe e tem RLS ligado
   select 1, 'Tabela ' || t.nome,
@@ -101,6 +104,14 @@ checagens(ordem, item, situacao, detalhe) as (
                    || ' vínculo(s) com permissões que o paciente nunca escolheu, de '
                    || (select count(distinct paciente_id) from permissoes_paciente p where vinculo_precisa_revisao(p))
                    || ' paciente(s). Cada paciente vê o pedido de revisão em Rede › Conta compartilhada.' end
+  union all
+  -- 5d. trava contra atribuição duplicada (arquivo 30)
+  select 5, 'Trava contra atribuição duplicada',
+         case when to_regclass('public.atribuicoes_paciente_unica') is null then 'ATENÇÃO' else 'OK' end,
+         case when to_regclass('public.atribuicoes_paciente_unica') is null
+                then 'Não instalada: rode o arquivo database/30_org_historico.sql (se ele avisar que há atribuições '
+                     || 'repetidas, retire a repetida no painel da instituição e rode de novo)'
+              else 'o mesmo paciente não fica atribuído duas vezes à mesma equipe ou pessoa' end
   union all
   -- 6. modo da autorização e se já dá para bloquear
   select 6, 'Modo da autorização',

@@ -28,6 +28,12 @@ class MemoriaRepo:
         self.autor = usuario_id
         self._preparar()
 
+    def _quem(self) -> str:
+        """Quem está registrando. Sem autor, a gravação é recusada (nunca sai em nome do paciente)."""
+        if not self.autor:
+            raise RuntimeError("Registro sem autor: operação recusada.")
+        return str(self.autor)
+
     def _preparar(self) -> None:
         self.db.setdefault("perfil", dict(PERFIL_PADRAO)).setdefault("alergias", [])
         self.db.setdefault("medicamentos", [])
@@ -239,7 +245,7 @@ class MemoriaRepo:
         return None  # sem Supabase não há robô do Telegram
 
     # ---------- perfil ----------
-    def obter_perfil(self) -> dict:
+    def obter_perfil(self, criar: bool = True) -> dict:
         return dict(self.db["perfil"])
 
     def salvar_perfil(self, **campos) -> None:
@@ -296,7 +302,7 @@ class MemoriaRepo:
         self.desfazer_recusa(med_id, dia, horario)
         self.db["doses"].append({"medicamento_id": med_id, "data": dia.isoformat(), "horario": horario,
                                  "tomado_em": (tomado_em or agora()).isoformat(),
-                                 "registrado_por": self.autor, "registrado_via": "app"})
+                                 "registrado_por": self._quem(), "registrado_via": "app"})
         if m := self._med(med_id):
             m["estoque"] = max(m["estoque"] - m.get("qtd_por_dose", 1), 0)
 
@@ -308,7 +314,7 @@ class MemoriaRepo:
 
     def inserir_doses(self, linhas: list[dict]) -> None:
         for l in linhas:
-            l = {"registrado_por": self.autor, "registrado_via": "app", **_serial(l)}
+            l = {"registrado_por": self._quem(), "registrado_via": "app", **_serial(l)}
             if not self._achar(l["medicamento_id"], para_data(l["data"]), l["horario"]):
                 self.db["doses"].append(l)
 
@@ -316,7 +322,7 @@ class MemoriaRepo:
     def registrar_alteracao(self, med_id: str, nome: str, tipo: str, mudancas: str, motivo: str = "") -> None:
         self.db["alteracoes"].append({"id": str(uuid.uuid4()), "medicamento_id": med_id, "medicamento": nome, "tipo": tipo,
                                       "mudancas": mudancas, "motivo": motivo, "registrado_em": agora().isoformat(),
-                                      "registrado_por": self.autor, "registrado_via": "app"})
+                                      "registrado_por": self._quem(), "registrado_via": "app"})
 
     def listar_alteracoes(self, desde: datetime | None = None, med_id: str | None = None) -> list[dict]:
         return [dict(a) for a in self.db["alteracoes"]
@@ -331,7 +337,7 @@ class MemoriaRepo:
         self.desfazer_recusa(med_id, dia, horario)
         self.db["recusas"].append({"medicamento_id": med_id, "data": dia.isoformat(), "horario": horario,
                                    "motivo": motivo, "observacao": observacao, "registrado_em": agora().isoformat(),
-                                   "registrado_por": self.autor, "registrado_via": "app"})
+                                   "registrado_por": self._quem(), "registrado_via": "app"})
 
     def desfazer_recusa(self, med_id: str, dia: date, horario: str) -> None:
         k = (med_id, dia.isoformat(), horario)
@@ -346,7 +352,7 @@ class MemoriaRepo:
         self.db["sinais"].append({"id": str(uuid.uuid4()), "tipo": tipo, "valor1": int(valor1),
                                   "valor2": int(valor2) if valor2 is not None else None,
                                   "medido_em": (medido_em or agora()).isoformat(),
-                                  "registrado_por": self.autor, "registrado_via": "app"})
+                                  "registrado_por": self._quem(), "registrado_via": "app"})
 
     def excluir_sinal(self, sinal_id: str) -> None:
         self.db["sinais"] = [s for s in self.db["sinais"] if s["id"] != sinal_id]
@@ -362,7 +368,7 @@ class MemoriaRepo:
         if dados.get("horario"):
             self.excluir_aplicacao_da_dose(dados["medicamento_id"], dados["data"], dados["horario"])
         self.db["aplicacoes"].append({"id": str(uuid.uuid4()), **dados, "registrado_em": agora().isoformat(),
-                                      "registrado_por": self.autor, "registrado_via": "app"})
+                                      "registrado_por": self._quem(), "registrado_via": "app"})
 
     def excluir_aplicacao(self, aplicacao_id: str) -> None:
         self.db["aplicacoes"] = [a for a in self.db["aplicacoes"] if a["id"] != aplicacao_id]
@@ -379,7 +385,7 @@ class MemoriaRepo:
 
     def criar_sintoma(self, dados: dict) -> None:
         self.db["sintomas"].append({"id": str(uuid.uuid4()), **_serial(dados), "registrado_em": agora().isoformat(),
-                                    "registrado_por": self.autor, "registrado_via": "app"})
+                                    "registrado_por": self._quem(), "registrado_via": "app"})
 
     def excluir_sintoma(self, sintoma_id: str) -> None:
         self.db["sintomas"] = [s for s in self.db["sintomas"] if s["id"] != sintoma_id]
@@ -423,7 +429,7 @@ class MemoriaRepo:
 
     def conferir_sinal(self, chave: str, observacao: str = "") -> None:
         self.db["conferencias"][chave] = {"chave": chave, "observacao": observacao[:300],
-                                          "conferido_em": agora().isoformat(), "registrado_por": self.autor,
+                                          "conferido_em": agora().isoformat(), "registrado_por": self._quem(),
                                           "registrado_via": "app"}
 
     def desfazer_conferencia(self, chave: str) -> None:

@@ -24,11 +24,15 @@ def obter_repositorio(usuario_id: str | None = None):
 
 
 def modo_autorizacao(base) -> str:
-    """Modo da checagem: bloquear ou observar (padrão), lido da tabela configuracoes."""
+    """Modo da checagem: bloquear ou observar, lido da tabela configuracoes.
+
+    Sem a linha de configuração (instalação antiga), vale "observar". Se a leitura FALHAR, vale "bloquear":
+    na dúvida, o app nega em vez de liberar."""
     try:
-        return "bloquear" if (base.obter_config("autorizacao_modo") or "").strip() == "bloquear" else "observar"
+        valor = (base.obter_config("autorizacao_modo") or "observar").strip()
     except Exception:
-        return "observar"
+        return "bloquear"
+    return "bloquear" if valor != "observar" else "observar"
 
 
 def obter_repositorio_paciente(ctx, ao_negar=None, em_callback=None):

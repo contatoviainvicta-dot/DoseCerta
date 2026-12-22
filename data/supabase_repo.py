@@ -28,6 +28,12 @@ class SupabaseRepo:
         self.uid = usuario_id
         self.autor = usuario_id        # quem está usando o app (o cuidador, na conta compartilhada)
 
+    def _quem(self) -> str:
+        """Quem está registrando. Sem autor, a gravação é recusada (nunca sai em nome do paciente)."""
+        if not self.autor:
+            raise RuntimeError("Registro sem autor: operação recusada.")
+        return str(self.autor)
+
     def _t(self, tabela: str):
         return self.c.table(tabela)
 
@@ -202,11 +208,12 @@ class SupabaseRepo:
         return r.data[0]["valor"] if r.data else None
 
     # ---------- perfil ----------
-    def obter_perfil(self) -> dict:
+    def obter_perfil(self, criar: bool = True) -> dict:
         r = self._t("perfis").select("*").eq("usuario_id", self.uid).limit(1).execute()
         if r.data:
             return r.data[0]
-        self._t("perfis").upsert({"usuario_id": self.uid}).execute()
+        if criar:   # só o próprio paciente cria o perfil ao abrir o app
+            self._t("perfis").upsert({"usuario_id": self.uid}).execute()
         return dict(PERFIL_PADRAO)
 
     def salvar_perfil(self, **campos) -> None:
@@ -252,7 +259,7 @@ class SupabaseRepo:
     def marcar_dose(self, med_id: str, dia: date, horario: str, tomado_em: datetime | None = None) -> None:
         self.c.rpc("marcar_dose", {
             "p_usuario": self.uid, "p_medicamento": med_id, "p_data": dia.isoformat(), "p_horario": horario,
-            "p_tomado_em": (tomado_em or agora()).isoformat(), "p_por": self.autor or self.uid,
+            "p_tomado_em": (tomado_em or agora()).isoformat(), "p_por": self._quem(),
         }).execute()
 
     def desmarcar_dose(self, med_id: str, dia: date, horario: str) -> None:
@@ -261,7 +268,7 @@ class SupabaseRepo:
 
     def inserir_doses(self, linhas: list[dict]) -> None:
         if linhas:
-            self._t("doses_tomadas").upsert([{"registrado_por": self.autor or self.uid, "registrado_via": "app",
+            self._t("doses_tomadas").upsert([{"registrado_por": self._quem(), "registrado_via": "app",
                                               **_serial(l), "usuario_id": self.uid} for l in linhas],
                                                  on_conflict="medicamento_id,data,horario").execute()
 
@@ -269,7 +276,7 @@ class SupabaseRepo:
     def registrar_alteracao(self, med_id: str, nome: str, tipo: str, mudancas: str, motivo: str = "") -> None:
         self._t("alteracoes_tratamento").insert({
             "usuario_id": self.uid, "medicamento_id": med_id, "medicamento": nome, "tipo": tipo, "mudancas": mudancas, "motivo": motivo,
-            "registrado_em": agora().isoformat(), "registrado_por": self.autor or self.uid, "registrado_via": "app",
+            "registrado_em": agora().isoformat(), "registrado_por": self._quem(), "registrado_via": "app",
         }).execute()
 
     def listar_alteracoes(self, desde: datetime | None = None, med_id: str | None = None) -> list[dict]:
@@ -289,7 +296,7 @@ class SupabaseRepo:
         self._t("doses_recusadas").upsert({
             "usuario_id": self.uid, "medicamento_id": med_id, "data": dia.isoformat(), "horario": horario,
             "motivo": motivo, "observacao": observacao, "registrado_em": agora().isoformat(),
-            "registrado_por": self.autor or self.uid, "registrado_via": "app",
+            "registrado_por": self._quem(), "registrado_via": "app",
         }, on_conflict="medicamento_id,data,horario").execute()
 
     def desfazer_recusa(self, med_id: str, dia: date, horario: str) -> None:
@@ -305,7 +312,7 @@ class SupabaseRepo:
         self._t("sinais_vitais").insert({
             "usuario_id": self.uid, "tipo": tipo, "valor1": int(valor1), "valor2": int(valor2) if valor2 is not None else None,
             "medido_em": (medido_em or agora()).isoformat(),
-            "registrado_por": self.autor or self.uid, "registrado_via": "app",
+            "registrado_por": self._quem(), "registrado_via": "app",
         }).execute()
 
     def excluir_sinal(self, sinal_id: str) -> None:
@@ -322,7 +329,7 @@ class SupabaseRepo:
         if dados.get("horario"):            # uma aplicação por dose: a nova substitui a anterior
             self.excluir_aplicacao_da_dose(dados["medicamento_id"], dados["data"], dados["horario"])
         self._t("aplicacoes").insert({**_serial(dados), "usuario_id": self.uid, "registrado_em": agora().isoformat(),
-                                      "registrado_por": self.autor or self.uid, "registrado_via": "app"}).execute()
+                                      "registrado_por": self._quem(), "registrado_via": "app"}).execute()
 
     def excluir_aplicacao(self, aplicacao_id: str) -> None:
         self._t("aplicacoes").delete().eq("id", aplicacao_id).eq("usuario_id", self.uid).execute()
@@ -338,7 +345,7 @@ class SupabaseRepo:
 
     def criar_sintoma(self, dados: dict) -> None:
         self._t("sintomas").insert({**_serial(dados), "usuario_id": self.uid, "registrado_em": agora().isoformat(),
-                                    "registrado_por": self.autor or self.uid, "registrado_via": "app"}).execute()
+                                    "registrado_por": self._quem(), "registrado_via": "app"}).execute()
 
     def excluir_sintoma(self, sintoma_id: str) -> None:
         self._t("sintomas").delete().eq("id", sintoma_id).eq("usuario_id", self.uid).execute()
@@ -385,7 +392,7 @@ class SupabaseRepo:
     def conferir_sinal(self, chave: str, observacao: str = "") -> None:
         self._t("seguranca_conferencias").upsert(
             {"usuario_id": self.uid, "chave": chave, "observacao": observacao[:300], "conferido_em": agora().isoformat(),
-             "registrado_por": self.autor or self.uid, "registrado_via": "app"}, on_conflict="usuario_id,chave").execute()
+             "registrado_por": self._quem(), "registrado_via": "app"}, on_conflict="usuario_id,chave").execute()
 
     def desfazer_conferencia(self, chave: str) -> None:
         self._t("seguranca_conferencias").delete().eq("usuario_id", self.uid).eq("chave", chave).execute()

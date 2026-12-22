@@ -46,7 +46,8 @@ dosecerta/
 │   ├── 27_revisao_permissoes.sql # o paciente revisa os vínculos antigos
 │   ├── 28_fechar_acesso_publico.sql # chaves públicas sem permissão em tabelas (2ª tranca além do RLS)
 │   ├── 29_central_lote.sql     # Central de cuidados lendo todos os pacientes numa consulta
-│   └── 30_org_historico.sql    # histórico de atribuições e trava contra atribuição duplicada
+│   ├── 30_org_historico.sql    # histórico de atribuições e trava contra atribuição duplicada
+│   └── 31_onboarding.sql       # progresso da configuração inicial guiada (sem dados de saúde)
 ├── docs/
 │   ├── PRODUCAO.md             # instalar, atualizar, segredos, bloqueio, rollback, manutenção
 │   ├── BANCO.md                # o que cada arquivo SQL faz e a ordem de rodar de novo

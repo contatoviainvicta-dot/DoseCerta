@@ -15,6 +15,9 @@ from ui.sessao import escolher_conta, sincronizar, trocar_conta  # noqa: E402
 from views.compartilhar import aceitar_codigo, cartao_convite  # noqa: E402
 from ui.vigia import vigia  # noqa: E402
 from views import calendario, central, estoque, hoje, login, organizacao, rede, relatorios  # noqa: E402
+from views import onboarding as onboarding_tela  # noqa: E402
+from services import onboarding as onboarding_servico  # noqa: E402
+from core.onboarding import ESTADO_CONCLUIDO  # noqa: E402
 
 ABAS = {
     "hoje": ("Início", ":material/home:", hoje.render),
@@ -65,7 +68,9 @@ def main() -> None:
         st.stop()
     convite_pendente = None
     if convite := st.session_state.get("_convite"):
-        if st.session_state.get("_entrou_agora"):        # acabou de entrar pelo link: aceita direto
+        if st.session_state.get("_entrou_agora") and onboarding_servico.em_andamento(obter_repositorio(), usuario["id"]):
+            convite_pendente = convite                   # conta nova: confirma dentro da configuração inicial
+        elif st.session_state.get("_entrou_agora"):      # acabou de entrar pelo link: aceita direto
             st.session_state.pop("_convite", None)
             st.query_params.pop("convite", None)
             if not aceitar_codigo(convite):
@@ -95,6 +100,32 @@ def main() -> None:
         st.caption(type(erro).__name__)
         st.stop()
 
+    # Onboarding: sempre da conta LOGADA (nunca do paciente acompanhado). Sem o arquivo 31, vale a tela antiga.
+    onb = ESTADO_CONCLUIDO if st.session_state.get("_onb_ok") == usuario["id"] else None  # já concluída: não consulta
+    repo_proprio, perfil_proprio = repo, perfil
+    try:
+        if onb is None:
+            if not ativa.get("propria"):
+                repo_proprio = obter_repositorio_paciente(montar(obter_repositorio(), usuario["id"], usuario["id"]),
+                                                          ao_negar=_avisar_negado, em_callback=_em_callback)
+                perfil_proprio = Perfil.de_dict(repo_proprio.obter_perfil())
+            onb = onboarding_servico.carregar(obter_repositorio(), usuario["id"], bool(perfil_proprio.iniciado_em),
+                                              len(contas) > 1)
+            if onb is not None and onb.concluido:
+                st.session_state["_onb_ok"] = usuario["id"]
+    except VerificacaoIndisponivel as erro:
+        aplicar_estilo(perfil)
+        st.error(str(erro), icon=":material/wifi_off:")
+        st.button("Tentar de novo", type="primary", icon=":material/refresh:", key="tentar_de_novo")
+        st.stop()
+    if onb is not None and not onb.concluido and not onb.adiado:
+        aplicar_estilo(perfil_proprio)
+        marca()
+        if aviso := st.session_state.pop("_aviso", None):
+            st.toast(aviso, icon=":material/check_circle:")
+        onboarding_tela.render(onb, repo_proprio, perfil_proprio)
+        st.stop()
+
     aplicar_estilo(perfil)
     marca()
     if "aba" not in st.session_state:
@@ -104,7 +135,8 @@ def main() -> None:
         aba = "hoje"
     if aba == "organizacao" and not ativa.get("propria"):
         aba = "hoje"
-    if not perfil.iniciado_em and aba not in ("central", "organizacao"):
+    sem_tratamento = onb is not None and ativa.get("propria") and not perfil.iniciado_em
+    if not perfil.iniciado_em and aba not in ("central", "organizacao") and not (sem_tratamento and aba == "rede"):
         aba = "hoje"
 
     if st.session_state.pop("_negado", None):            # operação bloqueada: não mostra "salvo"
@@ -120,11 +152,15 @@ def main() -> None:
     if len(contas) > 1:
         _seletor_conta(contas, ativa)
 
+    if onb is not None and not onb.concluido and aba == "hoje" and ativa.get("propria"):
+        onboarding_tela.cartao_continuar(onb)            # tocou em "Continuar depois"
     try:
         if aba == "central":
             central.render(usuario, contas)
         elif aba == "organizacao":                       # painel do administrador (o banco confere)
             organizacao.render_painel()
+        elif sem_tratamento and aba == "hoje":
+            onboarding_tela.inicio_sem_tratamento(onb, contas)   # familiar/profissional sem remédios próprios
         else:
             ABAS[aba][2](repo, perfil)
     except AcessoNegado as negado:                        # bloqueado durante a tela: avisa uma vez só
@@ -143,6 +179,12 @@ def main() -> None:
                 st.button(rotulo, icon=icone, key=f"nav_{chave}", type="primary" if chave == aba else "secondary",
                           on_click=ir_para, args=(chave,))
         vigia(repo)
+    elif sem_tratamento:                                 # quem só acompanha: Início e Rede (instituições, convites)
+        with st.container(key="nav", horizontal=True):
+            for chave in ("hoje", "rede"):
+                titulo, icone, _ = ABAS[chave]
+                st.button(titulo, icon=icone, key=f"nav_{chave}", type="primary" if chave == aba else "secondary",
+                          on_click=ir_para, args=(chave,))
 
 
 main()

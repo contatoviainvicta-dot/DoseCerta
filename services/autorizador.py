@@ -52,6 +52,17 @@ PADRAO = {
     "admin_institucional": frozenset(),   # administra a instituição, sem dado clínico
 }
 
+# TETO: o máximo que cada papel pode ter, mesmo que alguém marque mais (vale também para vínculos antigos).
+# Cuidador, supervisor e profissional de saúde nunca alteram a receita nem gerenciam cuidadores.
+_SEM_RECEITA = TODAS - {GERENCIAR_MEDICAMENTOS, GERENCIAR_CUIDADORES}
+TETO = {
+    "familiar": TODAS - {GERENCIAR_CUIDADORES},
+    "cuidador": _SEM_RECEITA,
+    "supervisor": _SEM_RECEITA,
+    "profissional_saude": _SEM_RECEITA,
+    "admin_institucional": frozenset(),
+}
+
 NOMES_PAPEL = {
     "paciente": "Paciente", "familiar": "Familiar", "cuidador": "Cuidador(a)", "supervisor": "Supervisor(a)",
     "profissional_saude": "Profissional de saúde", "admin_institucional": "Administrador(a)",
@@ -138,6 +149,34 @@ def _permissao_campo(campo: str) -> str:
     return EDITAR_PERFIL
 
 
+# ---------- perfil mínimo para quem não é o paciente ----------
+# Lista do que PODE sair (o resto fica de fora, inclusive campos novos que um dia forem criados).
+PERFIL_SEMPRE = frozenset({"usuario_id", "nome", "fonte", "paleta", "iniciado_em", "atualizado_em",
+                           "alerta_sonoro", "lembrete_agua"})
+PERFIL_POR_PERMISSAO = {
+    "alergias": (VISUALIZAR_MEDICAMENTOS, GERENCIAR_MEDICAMENTOS, VISUALIZAR_RELATORIOS),
+    "agua_meta": (REGISTRAR_SINAIS_VITAIS, VISUALIZAR_RELATORIOS),
+    "agua_aviso_em": (REGISTRAR_SINAIS_VITAIS,),
+    "cuidador_nome": (GERENCIAR_CUIDADORES,), "cuidador_relacao": (GERENCIAR_CUIDADORES,),
+    "cuidador_telefone": (GERENCIAR_CUIDADORES,), "alerta_cuidador": (GERENCIAR_CUIDADORES,),
+    "lembrete_telegram": (GERENCIAR_CUIDADORES,),
+    # para mandar a lista de compras pelo Telegram (tela Estoque)
+    "telegram_chat_id": (GERENCIAR_CUIDADORES, GERENCIAR_ESTOQUE),
+    "cuidador_telegram_chat_id": (GERENCIAR_CUIDADORES, GERENCIAR_ESTOQUE),
+}
+# códigos que ligam um Telegram à conta: só o próprio paciente vê e grava
+PERFIL_SO_TITULAR = frozenset({"telegram_codigo", "cuidador_telegram_codigo"})
+
+
+def perfil_minimo(perfil: dict, ctx) -> dict:
+    """O perfil do paciente reduzido ao que o contexto pode ver."""
+    perfil = perfil or {}
+    if ctx.titular:
+        return dict(perfil)
+    return {k: v for k, v in perfil.items()
+            if k in PERFIL_SEMPRE or any(ctx.pode(p) for p in PERFIL_POR_PERMISSAO.get(k, ()))}
+
+
 class AcessoNegado(Exception):
     """Operação bloqueada pelo autorizador. A mensagem pode ser mostrada à pessoa."""
 
@@ -155,12 +194,17 @@ class RepoProtegido:
         from services.contexto import ContextoAcesso, montar
 
         # não confia no contexto recebido: confere de novo no banco quem pode o quê
-        efetivo = ctx if ctx.titular else montar(base, ctx.ator_id, ctx.paciente_id)
+        indisponivel = None
+        try:
+            efetivo = ctx if ctx.titular else montar(base, ctx.ator_id, ctx.paciente_id)
+        except AcessoNegado as erro:                    # não deu para conferir: nada passa
+            efetivo, indisponivel = None, str(erro)
         repo.uid, repo.autor = ctx.paciente_id, ctx.ator_id
         d = self.__dict__
         d["_repo"], d["_base"], d["_ao_negar"], d["_em_callback"] = repo, base, ao_negar, em_callback
         d["_ctx"] = efetivo or ContextoAcesso(ctx.ator_id, ctx.paciente_id, "sem_vinculo")
         d["_sem_vinculo"] = efetivo is None
+        d["_motivo"] = indisponivel or SEM_VINCULO
         d["_bloquear"] = modo == "bloquear"
         d["_registrados"] = set()
 
@@ -180,7 +224,7 @@ class RepoProtegido:
     def exigir(self, permissao: str, acao: str) -> None:
         """Confere uma permissão antes de uma ação que não é uma operação do repositório (ex.: exportar PDF)."""
         if self._sem_vinculo:
-            self._negar(acao, None, SEM_VINCULO, duro=True)
+            self._negar(acao, None, self._motivo, duro=True)
         if not self._ctx.pode(permissao):
             self._negar(acao, permissao, f"Você não tem permissão para {DESCRICAO[permissao]} desta conta.")
 
@@ -202,6 +246,9 @@ class RepoProtegido:
                 if self._em_callback and self._em_callback():
                     return None
                 raise
+            if nome == "obter_perfil" and not self._ctx.titular:
+                # quem acompanha recebe só os campos que pode ver, e ler não cria perfil
+                return perfil_minimo(alvo(*args, **{**kwargs, "criar": False}), self._ctx)
             return alvo(*args, **kwargs)
 
         chamada.__name__ = nome
@@ -216,10 +263,13 @@ class RepoProtegido:
             self._negar(nome, None, "Operação não permitida.", duro=True)
         escrita, aceitas = regra
         if self._sem_vinculo:
-            self._negar(nome, None, SEM_VINCULO, duro=True)
+            self._negar(nome, None, self._motivo, duro=True)
         ctx = self._ctx
         if escrita and not ctx.titular:                        # reconfere no banco antes de gravar
-            ctx = montar(self._base, ctx.ator_id, ctx.paciente_id)
+            try:
+                ctx = montar(self._base, ctx.ator_id, ctx.paciente_id)
+            except AcessoNegado as erro:                       # não deu para conferir: não grava
+                self._negar(nome, None, str(erro), duro=True)
             if ctx is None or ctx.paciente_id != self._ctx.paciente_id:
                 self._negar(nome, None, SEM_VINCULO, duro=True)
         if ctx.titular:
@@ -229,6 +279,8 @@ class RepoProtegido:
         if nome == "listar_cuidadores" and str((args or [kwargs.get("paciente_id")])[0]) != ctx.paciente_id:
             self._negar(nome, None, "Operação não permitida.", duro=True)
         if nome == "salvar_perfil":
+            if PERFIL_SO_TITULAR & set(kwargs):
+                self._negar(nome, None, "Só o próprio paciente pode conectar o Telegram.", duro=True)
             for campo in kwargs:
                 p = _permissao_campo(campo)
                 if not ctx.pode(p):

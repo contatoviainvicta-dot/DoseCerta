@@ -87,7 +87,7 @@ PERMISSOES_EDITAVEIS = [
     (az.VISUALIZAR_MEDICAMENTOS, "Ver os remédios"),
     (az.REGISTRAR_DOSES, "Registrar doses"),
     (az.VISUALIZAR_HISTORICO_DOSES, "Ver o histórico de doses"),
-    (az.GERENCIAR_MEDICAMENTOS, "Alterar remédios e alergias (receita)"),
+    (az.GERENCIAR_MEDICAMENTOS, "Alterar remédios e alergias (receita) — só Familiar"),
     (az.REGISTRAR_SINAIS_VITAIS, "Registrar sinais vitais e água"),
     (az.REGISTRAR_SINTOMAS, "Registrar sintomas"),
     (az.VISUALIZAR_CONSULTAS, "Ver consultas"),
@@ -113,6 +113,9 @@ def definir_permissoes(repo, quem: str, paciente_id: str, ator_id: str, papel: s
     escolhidas = set(permissoes)
     if not escolhidas <= permitidas:
         raise ErroConta("Permissão inválida.")
+    if escolhidas - az.TETO[papel]:
+        raise ErroConta(f"{PAPEIS[papel][0]} não pode alterar remédios e alergias (receita). "
+                        "Para isso, escolha o papel Familiar.")
     if not repo.permissoes_vinculo(paciente_id, ator_id):
         raise ErroConta("Essa pessoa não acompanha mais você.")
     repo.definir_permissoes(paciente_id, ator_id, papel, sorted(escolhidas), quem)

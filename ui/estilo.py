@@ -270,6 +270,7 @@ html{font-size:%(fs)spx}
 @keyframes dc-pulso{50%%{opacity:.35}}
 :is(.stApp,[role=dialog]) .dc-nota-ok{margin:0!important;font-size:.88rem;color:var(--ok);font-weight:600}
 .dc-prem{display:inline-flex;align-items:center;gap:.35rem;background:var(--was);color:var(--wa);font-weight:600;border-radius:999px;padding:.3rem .75rem}
+.dc-onb-ico{width:2.6rem;height:2.6rem;border-radius:14px;background:var(--ps);color:var(--p);display:flex;align-items:center;justify-content:center;flex:none}
 .dc-avatar{width:3.6rem;height:3.6rem;border-radius:50%%;background:var(--ps);color:var(--p);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.2rem;flex:none}
 :is(.stApp,[role=dialog]) .dc-pct{font-size:2.4rem!important;font-weight:800;color:var(--ok);line-height:1.05;letter-spacing:-.03em}
 .dc-legenda{display:flex;gap:1rem;flex-wrap:wrap;font-size:.88rem}

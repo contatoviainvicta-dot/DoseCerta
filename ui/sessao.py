@@ -15,6 +15,7 @@ from core.modelos import Perfil
 from data import obter_repositorio
 from services import autenticacao
 from services.compartilhar import nome_exibicao
+from services.contexto import VerificacaoIndisponivel, migracao_ausente
 
 _CHAVE = "_usuario"
 _TOKEN = "_token"
@@ -133,16 +134,21 @@ def conta_ativa() -> dict:
 
 def escolher_conta(usuario: dict) -> tuple[list[dict], dict]:
     """Lista a própria conta e os pacientes acompanhados e decide qual mostrar."""
+    # Falha de comunicação NÃO vira "lista vazia": isso jogaria a pessoa para a própria conta como se o
+    # acesso tivesse acabado. Só "arquivo SQL não rodado" vira lista vazia.
     try:
         pacientes = obter_repositorio().listar_pacientes(usuario["id"])
-    except Exception:  # arquivo database/10_compartilhar.sql ainda não rodado
-        pacientes = []
+    except Exception as erro:
+        if not migracao_ausente(erro):                   # banco fora do ar: a tela avisa e oferece tentar de novo
+            raise VerificacaoIndisponivel() from erro
+        pacientes = []                                   # arquivo database/10_compartilhar.sql ainda não rodado
     try:  # pacientes que a pessoa acompanha por uma instituição (arquivo database/23)
         ja = {str(p["id"]) for p in pacientes}
         pacientes = pacientes + [p for p in obter_repositorio().pacientes_institucionais(usuario["id"])
                                  if str(p["id"]) not in ja]
-    except Exception:
-        pass
+    except Exception as erro:
+        if not migracao_ausente(erro):
+            raise VerificacaoIndisponivel() from erro
     contas = [{"id": usuario["id"], "nome": "Minha conta", "propria": True}] + [
         {"id": str(p["id"]), "nome": nome_exibicao(p), "propria": False, "org": p.get("organizacao")}
         for p in pacientes]

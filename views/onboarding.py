@@ -13,7 +13,7 @@ from core.onboarding import ETAPAS, PERFIS, Estado
 from core.tempo import hoje
 from data import modo_demonstracao, obter_repositorio
 from services import onboarding as servico
-from services.autorizador import AcessoNegado
+from services.autorizador import DESCRICAO, AcessoNegado
 from services.contexto import VerificacaoIndisponivel
 from services.exemplo import carregar_exemplo
 from ui.componentes import barra, chip, e, html, svg
@@ -29,7 +29,10 @@ TEXTO = {   # título e orientação de cada etapa
     "rotina": ("Sua rotina", "Os horários vêm dos remédios. Escolha como quer ser lembrado."),
     "rede": ("Rede de cuidado", "Convide alguém para acompanhar seus remédios pelo celular dele."),
     "telegram": ("Lembretes no Telegram", "Opcional: os lembretes chegam mesmo com o app fechado."),
-    "codigo": ("Código de convite", "A pessoa (ou a instituição) gera o código no app e envia para você."),
+    "objetivo": ("O que você quer fazer?", "Dá para fazer os dois: comece por um e o outro fica para depois."),
+    "codigo": ("Use o código que você recebeu", "A pessoa (ou a instituição) gera o código no app e envia para você."),
+    "permissoes": ("O que você pode fazer", "Quem decide é a pessoa acompanhada. Só ela pode mudar isso."),
+    "central": ("Central de cuidados", "Todas as pessoas que você acompanha, numa tela só."),
     "conclusao": ("Tudo pronto!", "Veja o resumo. Dá para voltar aqui quando quiser, em Rede."),
 }
 
@@ -72,10 +75,10 @@ def _exemplo(repo, estado: Estado, nome: str) -> None:
     _fazer(servico.avancar, estado)
 
 
-def _concluir(estado: Estado) -> None:
+def _concluir(estado: Estado, destino: str = "hoje") -> None:
     _fazer(servico.concluir, estado)
-    st.session_state["aba"] = "hoje"
-    st.query_params["aba"] = "hoje"
+    st.session_state["aba"] = destino
+    st.query_params["aba"] = destino
     st.session_state["_aviso"] = "Configuração concluída. Bom uso do DoseCerta!"
 
 
@@ -221,15 +224,93 @@ def _telegram(estado: Estado, repo, perfil: Perfil) -> None:
     _rodape(estado)
 
 
+def _acompanhados() -> list[dict]:
+    """Quem a conta logada acompanha, com papel e permissões conferidos no banco (só leitura)."""
+    return servico.acompanhados(obter_repositorio(), _uid())
+
+
+def _virar_paciente(repo, estado: Estado, perfil: Perfil) -> None:
+    if not perfil.iniciado_em:
+        repo.salvar_perfil(iniciado_em=hoje())     # começo do acompanhamento das doses (relatórios contam daqui)
+    _fazer(servico.virar_paciente, estado)
+
+
+def _objetivo(estado: Estado, repo, perfil: Perfil) -> None:
+    opcoes = [("acompanhar", "coracao", "Acompanhar uma pessoa", "Tenho (ou vou receber) um código de convite."),
+              ("meus", "pilula", "Cuidar dos meus remédios", "Lembretes e controle das caixas na minha conta.")]
+    for chave, icone, titulo, texto in opcoes:
+        with st.container(key=f"card_onb_objetivo_{chave}"):
+            html(f'<div class="dc" style="display:flex;gap:.75rem;align-items:flex-start">'
+                 f'<span class="dc-onb-ico">{svg(icone, 22, 2.2)}</span><div><p style="margin:0;font-weight:700;'
+                 f'font-size:1.1rem">{e(titulo)}</p><p class="dc-mu" style="margin:.15rem 0 0">{e(texto)}</p></div></div>')
+            if chave == "acompanhar":
+                st.button("Escolher", width="stretch", type="primary", key="onb_obj_acompanhar",
+                          on_click=_fazer, args=(servico.avancar, estado))
+            else:
+                st.button("Escolher", width="stretch", key="onb_obj_meus",
+                          on_click=_virar_paciente, args=(repo, estado, perfil))
+    st.caption("Escolheu cuidar dos seus remédios? Você ainda pode usar um código depois, em Rede › Conta compartilhada.")
+    st.button("Voltar", width="stretch", key="onb_voltar", icon=":material/arrow_back:",
+              on_click=_fazer, args=(servico.voltar, estado))
+
+
 def _codigo(estado: Estado) -> None:
+    pessoas = _acompanhados() if estado.perfil == "familiar" else []
     with st.container(key="card_onb_codigo"):
+        if pessoas:
+            html('<p class="dc" style="margin:0 0 .3rem"><b>Você já acompanha</b></p><p class="dc">'
+                 + " ".join(chip(x["nome"], "ok") for x in pessoas) + "</p>")
         if pendente := st.session_state.get("_convite"):    # veio pelo link: confirma antes de aceitar
             compartilhar.cartao_convite(pendente)
         else:
+            if pessoas:
+                st.caption("Vai acompanhar mais alguém? Digite o outro código.")
             compartilhar.form_codigo("onboarding")
+    if estado.perfil == "familiar":
+        if pessoas:
+            _rodape(estado, pode_pular=False)
+        else:
+            st.button("Ainda não tenho código", type="primary", width="stretch", key="onb_sem_codigo",
+                      icon=":material/schedule:", on_click=_fazer, args=(servico.pular_ate, estado, "conclusao"),
+                      help="Quando receber o código, use em Rede › Conta compartilhada.")
+            st.button("Voltar", width="stretch", key="onb_voltar", icon=":material/arrow_back:",
+                      on_click=_fazer, args=(servico.voltar, estado))
+        return
     _rodape(estado, "Já usei o código" if estado.etapa_atual == "codigo" else "Continuar")
     st.button("Ainda não tenho código", type="tertiary", width="stretch", key="onb_sem_codigo",
               on_click=lambda: _fazer(servico.avancar, estado, True))
+
+
+def _permissoes(estado: Estado) -> None:
+    pessoas = _acompanhados()
+    if not pessoas:
+        st.info("Você ainda não acompanha ninguém. Quando alguém liberar o acesso, aparece aqui o que você pode fazer.")
+    for i, x in enumerate(pessoas):
+        with st.container(key=f"card_onb_perm_{i}"):
+            pode = [texto for p, texto in DESCRICAO.items() if p in x["permissoes"]]   # ordem fixa
+            html(f'<p class="dc" style="margin:0"><b>{e(x["nome"])}</b> · {e(compartilhar._papel_nome(x["papel"]))}</p>'
+                 + (f'<p class="dc" style="margin:.4rem 0 0">{" ".join(chip(t) for t in pode)}</p>' if pode else
+                    '<p class="dc dc-mu" style="margin:.4rem 0 0">Por enquanto, nenhuma ação liberada.</p>'))
+    if pessoas:
+        st.caption("Alguma coisa que você precisa fazer não está aqui? Peça para a pessoa liberar em "
+                   "Rede › Conta compartilhada, no celular dela.")
+    _rodape(estado)
+
+
+def _central(estado: Estado) -> None:
+    pessoas = _acompanhados()
+    passos = [("dashboard", "Toque em **Central** no topo da tela para ver todo mundo junto: doses do dia, atrasos, "
+                            "estoque e consultas."),
+              ("swap_horiz", "Para abrir uma pessoa, escolha o nome no topo ou toque em **Abrir** na Central."),
+              ("history", "Tudo o que você registra fica com o seu nome, para a família saber quem fez o quê.")]
+    with st.container(key="card_onb_central"):
+        for icone, texto in passos:
+            with st.container(horizontal=True, vertical_alignment="center"):
+                st.markdown(f":material/{icone}:")
+                st.markdown(texto)
+        if pessoas:
+            html('<p class="dc" style="margin:.4rem 0 0">' + " ".join(chip(x["nome"]) for x in pessoas) + "</p>")
+    _rodape(estado)
 
 
 def _conclusao(estado: Estado, perfil: Perfil) -> None:
@@ -240,13 +321,25 @@ def _conclusao(estado: Estado, perfil: Perfil) -> None:
              f'{e(PERFIS[estado.perfil][0])}</p>')
         if feitas:
             html('<p class="dc" style="margin:.5rem 0 0">' + " ".join(chip(f, "ok") for f in feitas) + "</p>")
+        pessoas = _acompanhados() if estado.perfil == "familiar" else []
+        if estado.perfil == "familiar":
+            html('<p class="dc" style="margin:.5rem 0 0">' + (
+                "Você acompanha: " + ", ".join(e(x["nome"]) for x in pessoas) if pessoas else
+                "Você ainda não acompanha ninguém. Quando receber o código, use em Rede › Conta compartilhada.")
+                + "</p>")
+            if not pessoas:      # sem ninguém, rever permissões ou a Central não ajuda: só o código
+                depois = [x for x in depois if x == "codigo"]
         if depois:
             st.caption("Ficou para depois. Dá para fazer agora ou mais tarde, em Rede › Configuração inicial:")
             for x in depois:
                 st.button(f"Fazer agora: {ETAPAS[x][0]}", width="stretch", key=f"onb_ir_{x}",
                           icon=":material/undo:", on_click=_fazer, args=(servico.retomar, estado, x))
-    st.button("Ir para o Início", type="primary", width="stretch", key="onb_concluir", icon=":material/home:",
-              on_click=_concluir, args=(estado,))
+    if pessoas:                     # familiar: termina na Central, com todos que acompanha
+        st.button("Abrir a Central", type="primary", width="stretch", key="onb_concluir", icon=":material/dashboard:",
+                  on_click=_concluir, args=(estado, "central"))
+    else:
+        st.button("Ir para o Início", type="primary", width="stretch", key="onb_concluir", icon=":material/home:",
+                  on_click=_concluir, args=(estado,))
     st.button("Voltar", width="stretch", key="onb_voltar", icon=":material/arrow_back:",
               on_click=_fazer, args=(servico.voltar, estado))
 
@@ -271,8 +364,14 @@ def render(estado: Estado, repo, perfil: Perfil) -> None:
         _rede(estado)
     elif etapa == "telegram":
         _telegram(estado, repo, perfil)
+    elif etapa == "objetivo":
+        _objetivo(estado, repo, perfil)
     elif etapa == "codigo":
         _codigo(estado)
+    elif etapa == "permissoes":
+        _permissoes(estado)
+    elif etapa == "central":
+        _central(estado)
     else:
         _conclusao(estado, perfil)
 

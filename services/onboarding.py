@@ -120,18 +120,46 @@ def virar_paciente(base, usuario_id: str, estado: Estado) -> Estado:
     return novo
 
 
+def ir_para(base, usuario_id: str, estado: Estado, etapa: str) -> Estado:
+    return _salvar(base, usuario_id, replace(nucleo.ir_para(estado, etapa), adiado=estado.adiado))
+
+
+def avancar_para(base, usuario_id: str, estado: Estado, alvo: str) -> Estado:
+    return _salvar(base, usuario_id, nucleo.avancar_para(estado, alvo))
+
+
 def acompanhados(base, usuario_id: str) -> list[dict]:
-    """Pessoas que a conta acompanha por convite, com o papel e as permissões CONFERIDOS no banco
-    (montar). Só leitura: o onboarding nunca muda permissão. Vínculo revogado não aparece."""
+    """Pessoas que a conta pode atender: por convite do paciente e, para profissionais, pela instituição
+    (atribuído pelo administrador E autorizado pelo paciente). Papel e permissões CONFERIDOS no banco
+    (montar). Só leitura: o onboarding nunca muda permissão. Acesso revogado não aparece."""
     from services.compartilhar import nome_exibicao
     from services.contexto import montar
+    lista = list(base.listar_pacientes(usuario_id))
+    try:
+        ja = {str(p["id"]) for p in lista}
+        lista += [p for p in base.pacientes_institucionais(usuario_id) if str(p["id"]) not in ja]
+    except Exception as erro:
+        if not _por_migracao(erro):           # banco fora do ar: não mostra lista pela metade
+            raise VerificacaoIndisponivel() from erro
     pessoas = []
-    for p in base.listar_pacientes(usuario_id):
+    for p in lista:
         ctx = montar(base, usuario_id, str(p["id"]))
         if ctx is not None:
             pessoas.append({"id": str(p["id"]), "nome": nome_exibicao(p), "papel": ctx.papel,
-                            "permissoes": sorted(ctx.permissoes)})
+                            "permissoes": sorted(ctx.permissoes), "organizacao": p.get("organizacao")})
     return pessoas
+
+
+def instituicoes(base, usuario_id: str) -> list[dict]:
+    """Instituições de que a conta faz parte (nome e papel; nada clínico). Sem o arquivo 23: nenhuma."""
+    from services import organizacoes
+    try:
+        return [{"id": str(o["organizacao_id"]), "nome": o["nome"], "papel": o["papel"]}
+                for o in organizacoes.minhas(base, usuario_id)]
+    except Exception as erro:
+        if _por_migracao(erro):
+            return []
+        raise VerificacaoIndisponivel() from erro
 
 
 def adiar(base, usuario_id: str, estado: Estado) -> Estado:

@@ -167,3 +167,4 @@ O app tem dois modos para quem acompanha um paciente:
 | `test_auditoria_seguranca.py` | Falha na consulta de permissões, banco fora do ar, perfil mínimo, identidade do cuidador, teto por papel |
 | `test_revisao_permissoes.py` | Permissões padrão, revisão dos vínculos antigos, e-mails mascarados |
 | `test_central_lote.py` | Central em lote igual ao jeito antigo, com o número de consultas fixo |
+| `test_onboarding.py` | Configuração inicial: os três caminhos, contas antigas, retomar, pular, falhas, convites, revogação (lista em `docs/ONBOARDING.md`) |

@@ -7,7 +7,7 @@ st.set_page_config(page_title="DoseCerta", page_icon=":material/medication:", la
 from core.modelos import Medicamento, Perfil  # noqa: E402
 from data import obter_repositorio, obter_repositorio_paciente  # noqa: E402
 from services.autorizador import AcessoNegado  # noqa: E402
-from services.contexto import montar  # noqa: E402
+from services.contexto import VerificacaoIndisponivel, montar  # noqa: E402
 from services.estoque import precisam_reposicao  # noqa: E402
 from ui.componentes import marca  # noqa: E402
 from ui.estilo import aplicar_estilo  # noqa: E402
@@ -73,9 +73,15 @@ def main() -> None:
         else:                                            # já estava conectado neste aparelho: pergunta
             convite_pendente = convite
 
-    contas, ativa = escolher_conta(usuario)
     # Contexto montado no servidor (conta logada + vínculo conferido no banco); a tela não escolhe o autor
-    ctx = montar(obter_repositorio(), usuario["id"], ativa["id"])
+    try:
+        contas, ativa = escolher_conta(usuario)
+        ctx = montar(obter_repositorio(), usuario["id"], ativa["id"])
+    except VerificacaoIndisponivel as erro:               # não deu para conferir: não mostra nada da conta
+        aplicar_estilo(Perfil())
+        st.error(str(erro), icon=":material/wifi_off:")
+        st.button("Tentar de novo", type="primary", icon=":material/refresh:", key="tentar_de_novo")
+        st.stop()
     if ctx is None:                                       # vínculo revogado entre a lista e agora
         trocar_conta(usuario["id"])
         st.rerun()

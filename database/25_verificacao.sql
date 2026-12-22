@@ -10,7 +10,7 @@ tabelas(nome, arquivo) as (values
   ('seguranca_conferencias','20'), ('permissoes_paciente','21'), ('auditoria_acessos','21'),
   ('organizacoes','23'), ('organizacao_membros','23'), ('equipes','23'), ('equipe_membros','23'),
   ('autorizacoes_institucionais','23'), ('atribuicoes_paciente','23'), ('convites_organizacao','23'),
-  ('tentativas_login','24')),
+  ('tentativas_login','24'), ('onboarding','31')),
 funcoes(assinatura, arquivo) as (values
   ('public.aceitar_convite(text,uuid)','22'), ('public.permissoes_padrao(text)','23'),
   ('public.historico_acessos(uuid)','22'), ('public.org_criar(uuid,text,text)','23'),

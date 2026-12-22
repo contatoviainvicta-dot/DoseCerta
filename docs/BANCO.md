@@ -40,6 +40,7 @@ Cada arquivo é rodado no **Supabase › SQL Editor › New query › colar › 
 | `28_fechar_acesso_publico.sql` | Tira das chaves públicas (anon/authenticated) a permissão nas tabelas, inclusive nas futuras | Segunda tranca, além do RLS |
 | `29_central_lote.sql` | **Etapa 3.** Central de cuidados lendo todos os pacientes numa consulta | Sem ele, a Central fica mais lenta, mas funciona |
 | `30_org_historico.sql` | **Etapa 4.** Histórico de atribuições e trava contra atribuição duplicada | |
+| `31_onboarding.sql` | **Onboarding.** Guarda só o progresso da configuração inicial de cada conta (perfil, etapa, o que pulou) | Sem ele, o app usa a tela de boas-vindas antiga |
 
 ## Se rodar de novo um arquivo antigo
 

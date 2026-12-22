@@ -15,7 +15,7 @@ Para quem vai colocar o DoseCerta no ar pela primeira vez.
 1. **Supabase:** crie um projeto em supabase.com.
 2. **Supabase › SQL Editor:** rode os arquivos da pasta `database` **um por um, em ordem**:
    - de `01_schema.sql` até `24_auditoria.sql`;
-   - depois de `26_teto_papeis.sql` até `30_org_historico.sql`.
+   - depois de `26_teto_papeis.sql` até `31_onboarding.sql`.
    - O `25` fica para o passo 6.
 3. **Supabase › Project Settings › API:** copie a **Project URL** e a chave **service_role**.
 4. **GitHub:** envie todos os arquivos do projeto, mantendo as pastas. **Nunca** envie `.streamlit/secrets.toml`.
@@ -41,7 +41,7 @@ Para quem já tem o DoseCerta no ar e recebe um pacote novo.
 1. **Faça uma cópia de segurança.** Supabase › Database › Backups. No plano gratuito, use Table Editor › Export.
 2. **Supabase › SQL Editor:** rode os arquivos SQL **novos** do pacote, em ordem de número.
    - Rode o SQL **antes** de enviar o código: o código novo conta com as funções novas.
-   - Se não lembrar quais já rodou, rode todos de 01 a 30. É seguro.
+   - Se não lembrar quais já rodou, rode todos de 01 a 31. É seguro.
 3. **GitHub:** envie os arquivos do pacote, **cada um na sua pasta**.
    - **Cuidado com nomes iguais em pastas diferentes:** `compartilhar.py`, `registros.py` e `auditoria.py` existem na `services` e na `views`.
    - **Cuidado com nomes parecidos:** `organizacoes.py` fica na `services`, e `organizacao.py` na `views`.
@@ -57,6 +57,7 @@ Para quem já tem o DoseCerta no ar e recebe um pacote novo.
 | 28 | Não (só banco) | Nada visível: fecha uma porta que o RLS já trancava |
 | 29 | Sim (etapa 3) | Central de cuidados mais rápida, com busca, filtros e páginas |
 | 30 | Sim (etapa 4) | Painel da instituição com pendências e histórico |
+| 31 | Sim (onboarding) | Conta nova passa pela configuração inicial guiada. Quem já usa o app não vê nada diferente, só o cartão "Configuração inicial" em Rede |
 
 ---
 

@@ -323,6 +323,17 @@ def _meus_cuidadores(repo, usuario: dict) -> None:
         st.write("Um familiar pode ver e marcar seus remédios **pelo celular dele, com o login dele**, "
                  "de qualquer lugar.")
 
+    bloco_convite(usuario)
+    if central_ok:
+        try:
+            _convites_pendentes(repo, usuario)
+            _historico(repo, usuario)
+        except Exception:  # arquivos database/21 e 22 ainda não rodados
+            pass
+
+
+def bloco_convite(usuario: dict) -> None:
+    """Escolher o papel e gerar o código de convite (usado na Rede e no onboarding)."""
     codigo = st.session_state.get("_convite_gerado")
     if not codigo:
         papel = st.segmented_control("Quem vai entrar", list(PAPEIS), default="familiar", format_func=_papel_nome,
@@ -344,12 +355,6 @@ def _meus_cuidadores(repo, usuario: dict) -> None:
                        url=f"https://wa.me/?text={mensagem_whatsapp(perfil_nome, codigo, link)}")
         st.caption("A pessoa abre o link, entra (ou cria a conta dela) e pronto. Se preferir, passe só o código: "
                    "ela digita em **Rede › Conta compartilhada**.")
-    if central_ok:
-        try:
-            _convites_pendentes(repo, usuario)
-            _historico(repo, usuario)
-        except Exception:  # arquivos database/21 e 22 ainda não rodados
-            pass
 
 
 def _quem_acompanho(repo, usuario: dict) -> None:

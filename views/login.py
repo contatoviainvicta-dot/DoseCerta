@@ -7,6 +7,7 @@ import streamlit as st
 
 from core.modelos import Perfil
 from data import modo_demonstracao, obter_repositorio
+from services import onboarding
 from services.autenticacao import (CODIGO_VALIDADE_MIN, SENHA_MINIMA, ErroConta, cadastrar, entrar,
                                    enviar_codigo, redefinir_com_codigo)
 from ui.componentes import html, svg
@@ -98,7 +99,9 @@ def _form_criar(repo) -> None:
                              help="Não pede a senha de novo por 30 dias. Desmarque em computador de outra pessoa.")
         if st.form_submit_button("Criar conta", type="primary", width="stretch", icon=":material/person_add:"):
             try:
-                iniciar_sessao(cadastrar(repo, email, senha, confirmacao), lembrar=manter)
+                nova = cadastrar(repo, email, senha, confirmacao)
+                onboarding.iniciar(repo, str(nova["id"]))     # a configuração guiada começa junto com a conta
+                iniciar_sessao(nova, lembrar=manter)
             except ErroConta as erro:
                 st.error(str(erro))
             else:

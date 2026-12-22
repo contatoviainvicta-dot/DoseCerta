@@ -280,3 +280,90 @@ def test_cuidador_com_varios_pacientes_tem_um_onboarding_so(amb):
     # e não grava nada na conta dos pacientes
     for p in pacientes:
         assert amb.repo().obter_onboarding(p) is None
+
+
+# ---------- Fase 3: familiar ----------
+def _familiar_ate_codigo(base, uid: str) -> Estado:
+    e = servico.avancar(base, uid, servico.carregar(base, uid, False, False))
+    e = servico.escolher_perfil(base, uid, e, "familiar")
+    e = servico.avancar(base, uid, e)                         # identificação
+    return servico.avancar(base, uid, e)                      # objetivo: acompanhar
+
+
+def test_roteiro_do_familiar():
+    assert nucleo.roteiro("familiar") == ["boas_vindas", "perfil", "identificacao", "objetivo", "codigo",
+                                          "permissoes", "central", "conclusao"]
+
+
+def test_familiar_sem_codigo_vai_direto_ao_fim_sem_concluir(amb):
+    fam = amb.conta("fsc")
+    base = amb.repo()
+    e = _familiar_ate_codigo(base, fam)
+    assert e.etapa_atual == "codigo"
+    e = servico.pular_ate(base, fam, e, "conclusao")
+    assert e.etapa_atual == "conclusao" and set(e.puladas) == {"codigo", "permissoes", "central"}
+    assert not servico.carregar(base, fam, False, False).concluido
+    assert servico.concluir(base, fam, e).concluido
+
+
+def test_pular_ate_nao_atravessa_etapa_obrigatoria():
+    with pytest.raises(ValueError):
+        nucleo.pular_ate(Estado(perfil="familiar", etapa_atual="identificacao"), "conclusao")
+    with pytest.raises(ValueError):
+        nucleo.pular_ate(Estado(perfil="familiar", etapa_atual="central"), "codigo")   # não volta
+
+
+def test_familiar_novo_aceita_convite_e_ve_permissoes_conferidas(amb):
+    pac, fam = amb.conta("fpac", com_exemplo=True), amb.conta("fnovo")
+    amb.repo(pac).salvar_perfil(nome="Rosa")
+    servico.iniciar(amb.repo(), fam)
+    e = _familiar_ate_codigo(amb.repo(), fam)
+    assert servico.acompanhados(amb.repo(), fam) == []
+    amb.vincular(pac, fam)                                    # aceitou o código antes de concluir
+    amb.definir_papel(pac, fam, "cuidador")
+    pessoas = servico.acompanhados(amb.repo(), fam)
+    assert [(x["nome"], x["papel"]) for x in pessoas] == [("Rosa", "cuidador")]
+    assert set(pessoas[0]["permissoes"]) == set(PADRAO["cuidador"])
+    assert "gerenciar_medicamentos" not in pessoas[0]["permissoes"]
+    e = servico.avancar(amb.repo(), fam, e)
+    assert e.etapa_atual == "permissoes" and not servico.carregar(amb.repo(), fam, False, True).concluido
+
+
+def test_familiar_nao_ganha_permissao_por_passar_pelo_onboarding(amb):
+    pac, fam = amb.conta("fpac2", com_exemplo=True), amb.conta("fnovo2")
+    amb.vincular(pac, fam)
+    amb.definir_papel(pac, fam, "cuidador", ["visualizar_consultas"])
+    base = amb.repo()
+    e = _familiar_ate_codigo(base, fam)
+    for _ in range(3):
+        e = servico.avancar(base, fam, e)
+    servico.concluir(base, fam, e)
+    assert servico.acompanhados(amb.repo(), fam)[0]["permissoes"] == ["visualizar_consultas"]
+
+
+def test_familiar_revogado_some_da_lista(amb):
+    pac, fam = amb.conta("fpac3", com_exemplo=True), amb.conta("fnovo3")
+    amb.vincular(pac, fam)
+    assert len(servico.acompanhados(amb.repo(), fam)) == 1
+    amb.desvincular(pac, fam, pac)
+    assert servico.acompanhados(amb.repo(), fam) == []
+
+
+def test_familiar_que_quer_cuidar_dos_proprios_remedios(amb):
+    fam = amb.conta("fvira")
+    base = amb.repo()
+    e = servico.avancar(base, fam, servico.carregar(base, fam, False, False))
+    e = servico.escolher_perfil(base, fam, e, "familiar")
+    e = servico.avancar(base, fam, e)
+    e = servico.virar_paciente(base, fam, e)
+    lido = servico.carregar(base, fam, False, False)
+    assert lido.perfil == "paciente" and lido.etapa_atual == "tratamento"
+    assert {"boas_vindas", "perfil", "identificacao"} <= set(lido.concluidas)
+
+
+def test_familiar_com_varias_pessoas(amb):
+    fam = amb.conta("fvarias")
+    pacs = [amb.conta(f"fv{i}", com_exemplo=True) for i in range(3)]
+    for p in pacs:
+        amb.vincular(p, fam)
+    assert {x["id"] for x in servico.acompanhados(amb.repo(), fam)} == set(pacs)

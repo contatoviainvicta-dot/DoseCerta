@@ -90,6 +90,18 @@ checagens(ordem, item, situacao, detalhe) as (
                               and (papel = 'familiar' or not ('gerenciar_medicamentos' = any (permissoes)))))
                    || ' (o app já não deixa usar o excedente; o paciente pode ajustar em Rede › Permissões)' end
   union all
+  -- 5c. vínculos antigos que o paciente ainda não revisou (arquivo 27)
+  select 5, 'Vínculos antigos a revisar',
+         case when to_regprocedure('public.vinculo_precisa_revisao(public.permissoes_paciente)') is null then 'ATENÇÃO'
+              when exists (select 1 from permissoes_paciente p where vinculo_precisa_revisao(p)) then 'ATENÇÃO'
+              else 'OK' end,
+         case when to_regprocedure('public.vinculo_precisa_revisao(public.permissoes_paciente)') is null
+                then 'Revisão não instalada: rode o arquivo database/27_revisao_permissoes.sql'
+              else (select count(*) from permissoes_paciente p where vinculo_precisa_revisao(p))
+                   || ' vínculo(s) com permissões que o paciente nunca escolheu, de '
+                   || (select count(distinct paciente_id) from permissoes_paciente p where vinculo_precisa_revisao(p))
+                   || ' paciente(s). Cada paciente vê o pedido de revisão em Rede › Conta compartilhada.' end
+  union all
   -- 6. modo da autorização e se já dá para bloquear
   select 6, 'Modo da autorização',
          case when coalesce((select valor from configuracoes where chave = 'autorizacao_modo'), 'observar') = 'bloquear'

@@ -109,6 +109,31 @@ def escolher_perfil(base, usuario_id: str, estado: Estado, perfil: str) -> Estad
     return novo
 
 
+def pular_ate(base, usuario_id: str, estado: Estado, alvo: str) -> Estado:
+    return _salvar(base, usuario_id, nucleo.pular_ate(estado, alvo))
+
+
+def virar_paciente(base, usuario_id: str, estado: Estado) -> Estado:
+    """Só muda o roteiro: o começo do acompanhamento (iniciado_em) é gravado pela tela, no perfil da conta."""
+    novo = _salvar(base, usuario_id, nucleo.virar_paciente(estado))
+    _auditar(base, usuario_id, "onboarding_perfil", {"perfil": "paciente", "de": estado.perfil})
+    return novo
+
+
+def acompanhados(base, usuario_id: str) -> list[dict]:
+    """Pessoas que a conta acompanha por convite, com o papel e as permissões CONFERIDOS no banco
+    (montar). Só leitura: o onboarding nunca muda permissão. Vínculo revogado não aparece."""
+    from services.compartilhar import nome_exibicao
+    from services.contexto import montar
+    pessoas = []
+    for p in base.listar_pacientes(usuario_id):
+        ctx = montar(base, usuario_id, str(p["id"]))
+        if ctx is not None:
+            pessoas.append({"id": str(p["id"]), "nome": nome_exibicao(p), "papel": ctx.papel,
+                            "permissoes": sorted(ctx.permissoes)})
+    return pessoas
+
+
 def adiar(base, usuario_id: str, estado: Estado) -> Estado:
     """'Continuar depois': só depois das etapas obrigatórias. O app libera e o Início mostra como retomar."""
     if not estado.obrigatorias_feitas:

@@ -42,16 +42,31 @@ checagens(ordem, item, situacao, detalhe) as (
               else 'Revise: ' || string_agg(tablename || '.' || policyname, ', ') end
     from pg_policies where schemaname = 'public'
   union all
-  -- 4. funções novas existem e o público não pode executá-las
+  -- 4. funções novas existem e nem o público (anon) nem usuários logados pelo Supabase (authenticated) executam
   select 4, 'Função ' || split_part(f.assinatura, '(', 1),
          case when to_regprocedure(f.assinatura) is null then 'ATENÇÃO'
-              when has_function_privilege('anon', to_regprocedure(f.assinatura), 'execute') then 'ATENÇÃO'
+              when has_function_privilege('anon', to_regprocedure(f.assinatura), 'execute')
+                or has_function_privilege('authenticated', to_regprocedure(f.assinatura), 'execute') then 'ATENÇÃO'
               else 'OK' end,
          case when to_regprocedure(f.assinatura) is null then 'Não existe: rode o arquivo database/' || f.arquivo || '_*.sql'
               when has_function_privilege('anon', to_regprocedure(f.assinatura), 'execute')
-                then 'O público consegue executar: rode de novo o arquivo database/' || f.arquivo || '_*.sql'
+                or has_function_privilege('authenticated', to_regprocedure(f.assinatura), 'execute')
+                then 'Pode ser executada de fora do app: rode de novo o arquivo database/' || f.arquivo || '_*.sql'
               else 'existe, só o app executa' end
     from funcoes f
+  union all
+  -- 4b. TODAS as funções do app (não só as da lista): nenhuma pode ser executada por anon ou authenticated.
+  --     Funções de extensões do Postgres (ex.: criptografia) ficam de fora: não leem dados do app.
+  select 4, 'Todas as funções do app',
+         case when count(*) = 0 then 'OK' else 'ATENÇÃO' end,
+         case when count(*) = 0 then 'nenhuma função do app pode ser executada por anon ou authenticated'
+              else 'Executáveis de fora do app: ' || string_agg(p.proname, ', ' order by p.proname)
+                   || '. Rode: revoke execute on function public.<nome>(...) from public, anon, authenticated;' end
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid
+                       and d.deptype = 'e')
+     and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))
   union all
   -- 5. a auditoria só aceita inclusão
   select 5, 'Auditoria só aceita inclusão',
@@ -60,6 +75,20 @@ checagens(ordem, item, situacao, detalhe) as (
               else 'Travas faltando: rode de novo o arquivo database/21_central.sql' end
     from pg_trigger where tgrelid = to_regclass('public.auditoria_acessos')
      and tgname in ('auditoria_sem_alterar', 'auditoria_sem_truncar')
+  union all
+  -- 5b. teto por papel (arquivo 26): trava ligada e vínculos antigos fora do teto (o app já limita, mas revise)
+  select 5, 'Teto de permissões por papel',
+         case when not exists (select 1 from pg_constraint where conname = 'permissoes_teto_papel') then 'ATENÇÃO'
+              when exists (select 1 from permissoes_paciente where status = 'ativo' and not (
+                     not ('gerenciar_cuidadores' = any (permissoes))
+                     and (papel = 'familiar' or not ('gerenciar_medicamentos' = any (permissoes))))) then 'ATENÇÃO'
+              else 'OK' end,
+         case when not exists (select 1 from pg_constraint where conname = 'permissoes_teto_papel')
+                then 'Trava não instalada: rode o arquivo database/26_teto_papeis.sql'
+              else 'vínculos ativos fora do teto: ' || (select count(*) from permissoes_paciente where status = 'ativo'
+                     and not (not ('gerenciar_cuidadores' = any (permissoes))
+                              and (papel = 'familiar' or not ('gerenciar_medicamentos' = any (permissoes)))))
+                   || ' (o app já não deixa usar o excedente; o paciente pode ajustar em Rede › Permissões)' end
   union all
   -- 6. modo da autorização e se já dá para bloquear
   select 6, 'Modo da autorização',

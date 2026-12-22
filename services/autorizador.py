@@ -96,7 +96,7 @@ REGRAS: dict[str, tuple[bool, object]] = {
         "listar_convites", "cancelar_convite", "definir_permissoes", "historico_acessos",
         "acesso_institucional", "pacientes_institucionais", "rpc_org",
         "login_situacao", "login_falhou", "login_ok", "atividade_conta",
-        "revisao_vinculos", "confirmar_vinculo")},
+        "revisao_vinculos", "confirmar_vinculo", "vinculos_do_ator", "central_lote")},
     "listar_cuidadores": (False, (VISUALIZAR_RELATORIOS, GERENCIAR_CUIDADORES)),
     "atendentes_institucionais": (False, (VISUALIZAR_RELATORIOS, GERENCIAR_CUIDADORES)),
     "obter_config": (False, VINCULO),
@@ -132,6 +132,7 @@ REGRAS: dict[str, tuple[bool, object]] = {
     "criar_sintoma": (True, (REGISTRAR_SINTOMAS,)),
     "excluir_sintoma": (True, (REGISTRAR_SINTOMAS,)),
     "listar_consultas": (False, (VISUALIZAR_CONSULTAS,)),
+    "ultimo_registro": (False, (VISUALIZAR_HISTORICO_DOSES,)),   # quando e quem registrou por último
     "salvar_consulta": (True, (GERENCIAR_CONSULTAS,)),
     "excluir_consulta": (True, (GERENCIAR_CONSULTAS,)),
     "listar_conferencias": (False, (VISUALIZAR_MEDICAMENTOS, VISUALIZAR_RELATORIOS)),

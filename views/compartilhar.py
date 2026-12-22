@@ -10,7 +10,8 @@ from core.config import FUSO
 from core.tempo import para_datetime
 from services.autorizador import PADRAO
 from services.compartilhar import (CONVITE_HORAS, ERRO_PROPRIO, PAPEIS, PERMISSOES_EDITAVEIS, _hash, aceitar,
-                                   cancelar_convite, consultar, definir_permissoes, gerar_convite, link_convite,
+                                   cancelar_convite, confirmar_permissoes, consultar, definir_permissoes,
+                                   gerar_convite, link_convite, vinculos_a_revisar,
                                    mensagem_whatsapp, nome_exibicao)
 from ui.componentes import e, html
 from ui.sessao import sair, trocar_conta, usuario_atual
@@ -267,10 +268,44 @@ def _historico(repo, usuario: dict) -> None:
         st.caption("O histórico fica guardado mesmo depois de tirar o acesso.")
 
 
+def _confirmar(paciente_id: str, ator_id: str, nome: str) -> None:
+    try:
+        confirmar_permissoes(obter_repositorio(), (usuario_atual() or {}).get("id"), paciente_id, ator_id)
+        st.session_state["_aviso"] = f"Permissões de {nome} confirmadas"
+    except ErroConta as erro:
+        st.session_state["_aviso_erro"] = str(erro)
+
+
+def _revisao(repo, usuario: dict) -> None:
+    """Vínculos antigos (criados antes de existir a escolha de permissões): o paciente confirma ou ajusta."""
+    pendentes = vinculos_a_revisar(repo, usuario["id"], usuario["id"])
+    if not pendentes:
+        return
+    n = len(pendentes)
+    with st.container(key="card_avisos_wa_revisao"):
+        html(f'<p class="dc" style="margin:0"><b>Revise o que {"esta pessoa pode" if n == 1 else f"estas {n} pessoas podem"} '
+             f'fazer</b><br><span class="dc-mu" style="font-size:.9rem">{"Ela entrou" if n == 1 else "Elas entraram"} antes '
+             f'de existir a escolha de permissões e {"recebeu" if n == 1 else "receberam"} o padrão de familiar. '
+             f'Confirme ou ajuste.</span></p>')
+        for v in pendentes:
+            nome = nome_exibicao(v)
+            perms = set(v.get("permissoes") or [])
+            receita = ' · <b style="color:var(--wa)">inclui alterar a receita</b>' if "gerenciar_medicamentos" in perms else ""
+            fora = (f'<br><span class="dc-mu" style="font-size:.85rem">Tentou {v["fora_do_permitido"]} '
+                    f'{"vez" if v["fora_do_permitido"] == 1 else "vezes"} algo além do permitido (últimos 30 dias)</span>'
+                    if v.get("fora_do_permitido") else "")
+            html(f'<p class="dc" style="margin:.5rem 0 .2rem"><b>{e(nome)}</b> · {e(_papel_nome(v["papel"]))} · '
+                 f'{len(perms)} permissões{receita}{fora}</p>')
+            st.button("Manter como está", key=f"rev_ok_{str(v['ator_id'])[:12]}", width="stretch",
+                      icon=":material/check:", on_click=_confirmar, args=(usuario["id"], str(v["ator_id"]), nome))
+        st.caption("Para mudar, toque em Permissões ao lado do nome, logo abaixo. Ao salvar, a revisão também conta.")
+
+
 def _meus_cuidadores(repo, usuario: dict) -> None:
     cuidadores = repo.listar_cuidadores(usuario["id"])
     central_ok = True
     if cuidadores:
+        _revisao(repo, usuario)
         st.markdown("**Quem acompanha você**")
         for c in cuidadores:
             _pessoa(c)

@@ -3,6 +3,9 @@
 Gestão de medicamentos para pacientes crônicos e cuidadores.
 **Streamlit** (app) + **Supabase** (banco) + **GitHub** (código).
 
+- **Instalar numa conta nova ou atualizar:** `docs/PRODUCAO.md` (passo a passo, segredos, ligar o bloqueio, volta atrás).
+- **O que cada arquivo SQL faz:** `docs/BANCO.md`.
+
 ## Estrutura
 
 ```
@@ -33,7 +36,21 @@ dosecerta/
 │   ├── 17_sintomas.sql         # diário de sintomas e efeitos adversos
 │   ├── 18_calendario.sql       # frequências (alternados, semanal, mensal, ciclos…) e vacinas
 │   ├── 19_injecoes.sql         # injeções: locais de aplicação, lado e rodízio
-│   └── 20_seguranca_medicamentos.sql # alergias, princípio ativo, bulas guardadas e sinais conferidos
+│   ├── 20_seguranca_medicamentos.sql # alergias, princípio ativo, bulas guardadas e sinais conferidos
+│   ├── 21_central.sql          # Central 3.0: permissões por paciente e auditoria de acessos
+│   ├── 22_central_familiar.sql # convites com papel, cancelar convite, histórico de acessos
+│   ├── 23_organizacoes.sql     # instituições, membros, equipes, atribuição e autorização do paciente
+│   ├── 24_auditoria.sql        # limite de tentativas de login; auditoria só de inclusão
+│   ├── 25_verificacao.sql      # SÓ LEITURA: confere se o banco está completo e protegido (rode por último)
+│   ├── 26_teto_papeis.sql      # cuidador/supervisor/profissional nunca alteram a receita
+│   ├── 27_revisao_permissoes.sql # o paciente revisa os vínculos antigos
+│   ├── 28_fechar_acesso_publico.sql # chaves públicas sem permissão em tabelas (2ª tranca além do RLS)
+│   ├── 29_central_lote.sql     # Central de cuidados lendo todos os pacientes numa consulta
+│   └── 30_org_historico.sql    # histórico de atribuições e trava contra atribuição duplicada
+├── docs/
+│   ├── PRODUCAO.md             # instalar, atualizar, segredos, bloqueio, rollback, manutenção
+│   ├── BANCO.md                # o que cada arquivo SQL faz e a ordem de rodar de novo
+│   └── ESTUDO_SUPABASE_AUTH.md # estudo (não aplicado) de migração para o login do Supabase
 ├── core/                       # base do sistema
 │   ├── config.py               # constantes, paletas, metas, regras de alerta
 │   ├── farmacos.py             # nomes das substâncias (português → inglês das bulas) e grupos de alergia
@@ -43,6 +60,7 @@ dosecerta/
 │   ├── base.py                 # contrato (interface) dos repositórios
 │   ├── supabase_repo.py        # implementação Supabase
 │   ├── memoria_repo.py         # implementação em memória (modo demonstração)
+│   ├── lote_repo.py            # leitura em lote da Central (sempre por dentro do autorizador)
 │   └── fabrica.py              # escolhe Supabase ou memória
 ├── services/                   # regras de negócio (sem Streamlit)
 │   ├── agenda.py               # doses do dia, turnos, status, atrasos
@@ -64,7 +82,13 @@ dosecerta/
 │   ├── sinais.py               # resumo de pressão e glicemia
 │   ├── compras.py              # lista de compras (quantas caixas para 15/30/60 dias)
 │   ├── tratamentos.py          # tratamentos concluídos e "Repetir"
-│   ├── compartilhar.py         # códigos de convite da conta compartilhada
+│   ├── compartilhar.py         # convites, papéis, permissões, revisão dos vínculos antigos, e-mails mascarados
+│   ├── contexto.py             # quem está agindo, sobre qual paciente e com que permissões (montado no servidor)
+│   ├── autorizador.py          # RepoProtegido: confere cada operação; teto por papel; perfil mínimo
+│   ├── painel.py               # resumo de cada paciente (tela Início e Central, em lote)
+│   ├── registros.py            # quem registrou o quê; aviso de registro simultâneo
+│   ├── organizacoes.py         # instituições: membros, equipes, atribuição, indicadores e histórico
+│   ├── auditoria.py            # histórico de acessos (conta do paciente e instituição)
 │   └── exemplo.py              # dados de exemplo
 ├── ui/                         # peças visuais
 │   ├── estilo.py               # CSS (fonte grande, alto contraste)
@@ -82,7 +106,12 @@ dosecerta/
     ├── calendario.py           # tela Agenda: calendário do tratamento
     ├── estoque.py
     ├── relatorios.py
-    └── rede.py
+    ├── rede.py
+    ├── central.py              # Central de cuidados: pendências, busca, filtros, ordem e páginas
+    ├── organizacao.py          # cartão Instituições e painel do administrador
+    ├── registros.py            # linha do tempo "Quem registrou"
+    └── auditoria.py            # lista de acessos (paciente e instituição)
+tests/                          # testes automáticos (python -m pytest tests -q); veja docs/PRODUCAO.md
 ```
 
 Regra das camadas: `views` → `services` → `core`; só `data` conversa com o banco.
@@ -90,7 +119,9 @@ Regra das camadas: `views` → `services` → `core`; só `data` conversa com o 
 ## 1. Supabase (banco)
 
 1. Crie um projeto em supabase.com.
-2. **SQL Editor › New query**: cole e rode `database/01_schema.sql`, depois `02_funcoes.sql`, `03_seguranca.sql`, `04_contas.sql`, `05_telegram.sql`, `06_prazo.sql`, `07_senha.sql`, `08_sessoes.sql`, `09_comandos.sql`, `10_compartilhar.sql`, `11_consultas.sql`, `12_agua.sql`, `13_rastreio.sql`, `14_recusas_sinais.sql`, `15_alteracoes.sql`, `16_alertas.sql`, `17_sintomas.sql`, `18_calendario.sql`, `19_injecoes.sql` e `20_seguranca_medicamentos.sql` (se rodar de novo um arquivo antigo, rode depois os que vêm depois dele que o refazem: 05 → 09, 11, 12, 14; 09 → 11, 12, 14; 11 → 12; 04 → 13, 14; 13 → 14; 05, 09, 11, 14 ou 16 → 18; e 01 ou 05 → 19).
+2. **SQL Editor › New query**: cole e rode, um por um e em ordem, os arquivos da pasta `database` de `01` a `24` e de `26` a `30`.
+   Por último, rode `25_verificacao.sql`: tudo deve aparecer **OK**, menos "Modo da autorização" (veja `docs/PRODUCAO.md`, seção D).
+   Se rodar de novo um arquivo antigo, veja em `docs/BANCO.md` quais rodar depois dele.
 3. **Project Settings › API**: copie a **Project URL** e a chave **service_role** (ou a *secret key* `sb_secret_...`).
    Essa chave dá acesso total: ela fica só nos Secrets do Streamlit, nunca no GitHub.
 
@@ -143,6 +174,17 @@ streamlit run app.py
 
 Sem `secrets.toml` o app abre em **modo demonstração** (dados só na memória).
 Para usar o Supabase local, copie `.streamlit/secrets.toml.example` para `.streamlit/secrets.toml` e preencha.
+
+## Central Multipaciente (familiares, cuidadores e instituições)
+
+- **Conta compartilhada:** o paciente convida alguém por código e escolhe o papel. O paciente pode ajustar as permissões de cada pessoa. Quem entrou antes da escolha de permissões aparece para o paciente revisar.
+  - **Familiar:** quase tudo, menos gerenciar cuidadores.
+  - **Cuidador(a):** vê e registra, mas não altera a receita.
+  - **Supervisor(a):** como o cuidador, e também altera consultas e repõe o estoque.
+  - **Profissional de saúde:** vê e registra sinais e sintomas, mas não registra doses.
+- **Central de cuidados:** todas as pessoas acompanhadas numa tela, com pendências, busca, filtros, ordem por prioridade, páginas e a última atualização. Cada pessoa aparece só com o que a sua permissão deixa ver.
+- **Instituições:** o administrador organiza membros, equipes e pacientes, mas não vê dados de saúde. O profissional vê só os pacientes atribuídos a ele que autorizaram a instituição.
+- **Segurança:** toda operação é conferida no servidor. Se não der para conferir (internet ou banco fora), o app nega em vez de liberar. Detalhes em `docs/PRODUCAO.md`, seção F.
 
 ## Limites
 

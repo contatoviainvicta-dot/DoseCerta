@@ -131,6 +131,71 @@ def painel(base, quem: str, org_id: str) -> dict:
     return _chamar(base, "org_painel", p_ator=_quem(quem), p_org=str(org_id)) or {}
 
 
+def historico_atribuicoes(base, quem: str, org_id: str, limite: int = 60) -> list[dict] | None:
+    """Quem foi atribuído a quem, quando e por quem (só administrador). None = arquivo database/30 não rodado."""
+    try:
+        return _chamar(base, "org_historico_atribuicoes", p_ator=_quem(quem), p_org=str(org_id),
+                       p_limite=int(limite)) or []
+    except ErroConta as erro:
+        from services.contexto import migracao_ausente
+        causa = erro.__cause__
+        while causa is not None:
+            if migracao_ausente(causa):
+                return None
+            causa = causa.__cause__
+        raise
+
+
+def indicadores(dados: dict) -> dict:
+    """Indicadores ADMINISTRATIVOS do painel (calculados só com o que o painel já traz: nomes, papéis,
+    equipes, atribuições e situação da autorização). Nenhum dado de saúde entra aqui.
+
+    "Sem cuidador" = paciente autorizado (ou aguardando) sem ninguém que de fato atenda: nenhuma atribuição,
+    ou só atribuição a equipe vazia."""
+    membros = {str(m["usuario_id"]): m for m in dados.get("membros") or []}
+    clinicos = {i for i, m in membros.items() if m.get("papel") != "admin_institucional"}
+    equipes = {str(q["id"]): {**q, "membros": [str(x) for x in q.get("membros") or [] if str(x) in clinicos]}
+               for q in dados.get("equipes") or []}
+    por_equipe = {qid: {"id": qid, "nome": q["nome"], "membros": len(q["membros"]), "pacientes": 0,
+                        "aguardando": 0} for qid, q in equipes.items()}
+    por_membro = {mid: {"pacientes": set(), "equipes": sorted(q["nome"] for q in equipes.values() if mid in q["membros"])}
+                  for mid in membros}
+    pacientes = []
+    for p in dados.get("pacientes") or []:
+        pid, status = str(p["paciente_id"]), p.get("autorizacao")
+        quem_atende, ids_equipes = set(), set()
+        for a in p.get("atribuicoes") or []:
+            if a.get("equipe_id"):
+                qid = str(a["equipe_id"])
+                ids_equipes.add(qid)
+                if qid in equipes:
+                    quem_atende.update(equipes[qid]["membros"])
+            elif a.get("membro_id") and str(a["membro_id"]) in clinicos:
+                quem_atende.add(str(a["membro_id"]))
+        for qid in ids_equipes & set(por_equipe):
+            por_equipe[qid]["pacientes"] += 1
+            por_equipe[qid]["aguardando"] += status == "pendente"
+        for mid in quem_atende:
+            por_membro[mid]["pacientes"].add(pid)
+        pacientes.append({**p, "paciente_id": pid, "equipes_ids": sorted(ids_equipes),
+                          "atendentes": len(quem_atende),
+                          "sem_cuidador": status in ("ativa", "pendente") and not quem_atende})
+    for m in por_membro.values():
+        m["pacientes"] = len(m["pacientes"])
+    return {
+        "pacientes": pacientes,
+        "equipes": sorted(por_equipe.values(), key=lambda q: q["nome"].lower()),
+        "membros": por_membro,
+        "pendencias": {
+            "aguardando": sum(p.get("autorizacao") == "pendente" for p in pacientes),
+            "sem_cuidador": sum(p["sem_cuidador"] for p in pacientes),
+            "equipes_vazias": sum(q["membros"] == 0 for q in por_equipe.values()),
+            "membros_parados": sum(1 for i in clinicos if not por_membro[i]["pacientes"] and not por_membro[i]["equipes"]),
+            "retiradas": sum(p.get("autorizacao") == "revogada" for p in pacientes),
+        },
+    }
+
+
 # ---------- equipes e atribuição ----------
 def criar_equipe(base, quem: str, org_id: str, nome: str) -> str:
     nome = (nome or "").strip()

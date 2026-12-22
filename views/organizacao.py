@@ -5,6 +5,8 @@ com a conta logada lida no servidor (usuario_atual), nunca com um id vindo da te
 """
 from __future__ import annotations
 
+import unicodedata
+
 import streamlit as st
 
 from core.tempo import para_datetime
@@ -13,7 +15,7 @@ from data import obter_repositorio
 from services import organizacoes as org
 from services.autenticacao import ErroConta
 from services.compartilhar import _hash, link_convite
-from ui.componentes import chip, e, html, secao, titulo_tela
+from ui.componentes import chip, e, html, secao, svg, titulo_tela
 from ui.sessao import trocar_conta, usuario_atual
 from views import auditoria
 
@@ -196,7 +198,51 @@ def _atribuir(org_id: str, paciente_id: str, opcoes: dict) -> None:
                                 membro_id=alvo if tipo == "membro" else None), "Paciente atribuído.")
 
 
-def _pacientes(org_id: str, dados: dict) -> None:
+POR_PAGINA = 10
+
+
+def _normal(texto: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", texto or "") if unicodedata.category(c) != "Mn").lower()
+
+
+def _ir_pagina(n: int) -> None:
+    st.session_state["org_pac_pagina"] = n
+
+
+def _filtrar_pacientes(ind: dict, dados: dict) -> list[dict]:
+    """Busca, situação e equipe (só dados administrativos)."""
+    pacientes = ind["pacientes"]
+    filtros = {"todos": ("Todos", lambda p: True),
+               "sem_cuidador": ("Sem cuidador", lambda p: p["sem_cuidador"]),
+               "pendente": ("Aguardando autorização", lambda p: p.get("autorizacao") == "pendente"),
+               "revogada": ("Autorização retirada", lambda p: p.get("autorizacao") == "revogada")}
+    busca = ""
+    if len(pacientes) > 5:
+        busca = st.text_input("Buscar paciente", placeholder="Buscar paciente pelo nome", key="org_pac_busca",
+                              icon=":material/search:", label_visibility="collapsed")
+    escolha, equipe = "todos", "*"
+    if len(pacientes) > 1:
+        escolha = st.pills("Situação", list(filtros), default="todos", key="org_pac_filtro",
+                           label_visibility="collapsed",
+                           format_func=lambda k: f"{filtros[k][0]} ({sum(map(filtros[k][1], pacientes))})") or "todos"
+        if dados["equipes"]:
+            opcoes = {"*": "Todas as equipes", "-": "Sem equipe",
+                      **{str(q["id"]): f"Equipe {q['nome']}" for q in dados["equipes"]}}
+            equipe = st.selectbox("Equipe", list(opcoes), format_func=opcoes.get, key="org_pac_equipe",
+                                  label_visibility="collapsed")
+    termo = _normal(busca.strip())
+    lista = [p for p in pacientes if filtros[escolha][1](p) and (not termo or termo in _normal(p["nome"]))
+             and (equipe == "*" or (equipe == "-" and not p["equipes_ids"]) or equipe in p["equipes_ids"])]
+    # sem cuidador e aguardando primeiro
+    lista.sort(key=lambda p: (not p["sem_cuidador"], p.get("autorizacao") != "pendente", _normal(p["nome"])))
+    assinatura = (termo, escolha, equipe)
+    if st.session_state.get("_org_pac_assinatura") != assinatura:
+        st.session_state["_org_pac_assinatura"] = assinatura
+        st.session_state["org_pac_pagina"] = 0
+    return lista
+
+
+def _pacientes(org_id: str, dados: dict, ind: dict) -> None:
     clinicos = [m for m in dados["membros"] if m["papel"] != "admin_institucional"]
     opcoes = {f"Equipe {q['nome']}": ("equipe", q["id"]) for q in dados["equipes"]}
     opcoes.update({f"{m['nome']} ({org.nome_papel(m['papel']).lower()})": ("membro", m["usuario_id"]) for m in clinicos})
@@ -206,13 +252,21 @@ def _pacientes(org_id: str, dados: dict) -> None:
                    "e só depois que o paciente autoriza.")
         if not dados["pacientes"]:
             st.write("Nenhum paciente ainda. Gere um código e envie para ele.")
-        for p in dados["pacientes"]:
-            pid, status = str(p["paciente_id"]), p["autorizacao"]
+        lista = _filtrar_pacientes(ind, dados)
+        if dados["pacientes"] and not lista:
+            st.caption("Nenhum paciente com essa busca ou filtro.")
+        paginas = max(1, -(-len(lista) // POR_PAGINA))
+        pagina = min(st.session_state.get("org_pac_pagina", 0), paginas - 1)
+        for p in lista[pagina * POR_PAGINA:(pagina + 1) * POR_PAGINA]:
+            pid, status = p["paciente_id"], p["autorizacao"]
+            alerta = chip("Sem cuidador", "bad") + " " if p["sem_cuidador"] else ""
             html(f'<div class="dc dc-row" style="margin-top:.5rem"><b>{e(p["nome"])}</b>'
-                 f'<span>{chip(org.STATUS.get(status, status).replace("sua ", ""), TOM_STATUS.get(status, ""))}</span></div>')
+                 f'<span>{alerta}{chip(org.STATUS.get(status, status).replace("sua ", ""), TOM_STATUS.get(status, ""))}'
+                 f'</span></div>')
             atrib = p.get("atribuicoes") or []
             st.caption("Atendido por: " + ", ".join(f"equipe {a['equipe']}" if a.get("equipe") else a.get("membro") or ""
-                                                   for a in atrib) if atrib else "Ainda sem equipe ou pessoa.")
+                                                   for a in atrib) + (" (equipe sem ninguém)" if atrib and not p["atendentes"] else "")
+                       if atrib else "Ainda sem equipe ou pessoa.")
             with st.popover("Atribuir / retirar", width="stretch", icon=":material/assignment_ind:"):
                 if opcoes:
                     with st.form(f"form_atr_{pid[:8]}", border=False):
@@ -228,18 +282,48 @@ def _pacientes(org_id: str, dados: dict) -> None:
                               icon=":material/remove_circle:",
                               on_click=lambda aid=str(a["id"]): _fazer(
                                   lambda: org.remover_atribuicao(obter_repositorio(), _eu(), aid), "Atribuição retirada."))
+        if paginas > 1:
+            with st.container(horizontal=True, vertical_alignment="center", key="org_pac_paginas"):
+                st.button("Anterior", key="org_pac_ant", icon=":material/chevron_left:", disabled=pagina == 0,
+                          on_click=_ir_pagina, args=(pagina - 1,))
+                html(f'<p class="dc dc-mu" style="margin:0;text-align:center;white-space:nowrap">'
+                     f'{pagina + 1} de {paginas}</p>')
+                st.button("Próxima", key="org_pac_prox", icon=":material/chevron_right:", icon_position="right",
+                          disabled=pagina >= paginas - 1, on_click=_ir_pagina, args=(pagina + 1,))
         st.button("Convidar paciente", width="stretch", icon=":material/person_add:", key="org_conv_paciente",
                   on_click=_gerar, args=(org_id, "", "paciente"))
 
 
-def _membros(org_id: str, dados: dict) -> None:
+def _membros(org_id: str, dados: dict, ind: dict) -> None:
     eu = _eu()
     with st.container(key="card_org_membros"):
-        st.subheader("Membros")
-        for m in dados["membros"]:
+        st.subheader("Profissionais")
+        membros = dados["membros"]
+        if len(membros) > 6:
+            busca = _normal(st.text_input("Buscar profissional", placeholder="Buscar pelo nome", key="org_mem_busca",
+                                          icon=":material/search:", label_visibility="collapsed").strip())
+            membros = [m for m in membros if not busca or busca in _normal(m["nome"])]
+        ordem = list(org.PAPEIS_MEMBRO)
+        membros = sorted(membros, key=lambda m: (ordem.index(m["papel"]) if m["papel"] in ordem else 9, _normal(m["nome"])))
+        papel_atual = None
+        for m in membros:
             mid = str(m["usuario_id"])
-            html(f'<div class="dc dc-row" style="margin-top:.4rem"><b>{e(m["nome"])}{" (você)" if mid == eu else ""}</b>'
-                 f'<span>{chip(org.nome_papel(m["papel"]))}</span></div>')
+            if m["papel"] != papel_atual:
+                papel_atual = m["papel"]
+                n = sum(x["papel"] == papel_atual for x in dados["membros"])
+                html(f'<p class="dc dc-mu" style="margin:.8rem 0 0;font-size:.85rem;font-weight:700;'
+                     f'text-transform:uppercase;letter-spacing:.04em">{e(org.nome_papel(papel_atual))} · {n}</p>')
+            info = ind["membros"].get(mid, {"pacientes": 0, "equipes": []})
+            if m["papel"] == "admin_institucional":
+                detalhe = "Organiza a instituição · sem acesso a dados de saúde"
+            else:
+                detalhe = " · ".join(filter(None, [
+                    f'{info["pacientes"]} paciente{"s" if info["pacientes"] != 1 else ""}',
+                    ("Equipes: " + ", ".join(info["equipes"])) if info["equipes"] else "Sem equipe"]))
+            parado = (m["papel"] != "admin_institucional" and not info["pacientes"] and not info["equipes"])
+            html(f'<div class="dc dc-row" style="margin-top:.4rem"><div><b>{e(m["nome"])}{" (você)" if mid == eu else ""}</b>'
+                 f'<br><span class="dc-mu" style="font-size:.85rem">{e(detalhe)}</span></div>'
+                 f'<span>{chip("Sem pacientes", "wa") if parado else ""}</span></div>')
             if mid != eu:
                 with st.popover("Remover", width="stretch", icon=":material/person_remove:"):
                     st.write(f"**{m['nome']}** perde na hora o acesso aos pacientes desta instituição.")
@@ -266,7 +350,8 @@ def _salvar_equipe(equipe_id: str, antes: set, chave: str, nomes: dict) -> None:
     _fazer(acao, "Equipe atualizada.")
 
 
-def _equipes(org_id: str, dados: dict) -> None:
+def _equipes(org_id: str, dados: dict, ind: dict) -> None:
+    indic = {q["id"]: q for q in ind["equipes"]}
     nomes = {f"{m['nome']} ({org.nome_papel(m['papel']).lower()})": str(m["usuario_id"])
              for m in dados["membros"] if m["papel"] != "admin_institucional"}
     por_id = {v: k for k, v in nomes.items()}
@@ -277,7 +362,11 @@ def _equipes(org_id: str, dados: dict) -> None:
         for q in dados["equipes"]:
             qid = str(q["id"])
             membros = {str(x) for x in q.get("membros") or []}
-            html(f'<p class="dc" style="margin:.4rem 0 0"><b>{e(q["nome"])}</b><br><span class="dc-mu" style="font-size:.9rem">'
+            n = indic.get(qid, {"membros": 0, "pacientes": 0, "aguardando": 0})
+            chips = (chip(f'{n["membros"]} membro{"s" if n["membros"] != 1 else ""}', "" if n["membros"] else "wa") + " "
+                     + chip(f'{n["pacientes"]} paciente{"s" if n["pacientes"] != 1 else ""}')
+                     + (" " + chip(f'{n["aguardando"]} aguardando', "wa") if n["aguardando"] else ""))
+            html(f'<p class="dc" style="margin:.6rem 0 0"><b>{e(q["nome"])}</b> {chips}<br><span class="dc-mu" style="font-size:.9rem">'
                  f'{e(", ".join(por_id.get(x, "") for x in membros if x in por_id) or "Sem membros")}</span></p>')
             with st.popover("Membros da equipe", width="stretch", icon=":material/groups:"):
                 chave = f"eqm_{qid[:8]}"
@@ -308,6 +397,43 @@ def _convites(org_id: str, dados: dict) -> None:
                     if gerado and _hash(gerado[1]) == h:
                         st.session_state.pop("_org_codigo", None)
             st.button("Cancelar", key=f"corg_{c['codigo_hash'][-12:]}", icon=":material/block:", on_click=cancelar)
+
+
+def _pendencias(ind: dict) -> None:
+    """Pendências administrativas (nada de saúde: quem atende quem e a situação da autorização)."""
+    pend = ind["pendencias"]
+    tiles = [("bad", "alerta", pend["sem_cuidador"], "Pacientes sem cuidador"),
+             ("wa", "relogio", pend["aguardando"], "Aguardando autorização"),
+             ("wa", "pendente", pend["equipes_vazias"], "Equipes sem membros"),
+             ("info", "bloqueio", pend["membros_parados"], "Profissionais sem pacientes")]
+    secao("Pendências", "da organização")
+    html('<div class="dc dc-resumo">' + "".join(
+        f'<div class="dc-tile {t if v else "ok"}"><div class="t-ico">{svg(i, 18, 2.2)}</div>'
+        f'<p class="v">{v}</p><p class="l">{rot}</p></div>' for t, i, v, rot in tiles) + '</div>')
+
+
+def _historico(org_id: str) -> None:
+    with st.expander("Histórico de atribuições", icon=":material/history:"):
+        try:
+            eventos = org.historico_atribuicoes(obter_repositorio(), _eu(), org_id)
+        except ErroConta as erro:
+            st.caption(str(erro))
+            return
+        if eventos is None:
+            st.caption("Para ver o histórico, rode o arquivo database/30_org_historico.sql no Supabase.")
+            return
+        if not eventos:
+            st.caption("Nenhuma atribuição ainda.")
+            return
+        linhas = []
+        for ev in eventos:
+            quando = para_datetime(ev["quando"]).astimezone(FUSO).strftime("%d/%m %H:%M")
+            verbo = "atribuído(a) a" if ev["acao"] == "atribuida" else "retirado(a) de"
+            por = f' · por {e(ev["por"])}' if ev.get("por") else ""
+            linhas.append(f'<p class="dc" style="margin:.35rem 0 0;font-size:.92rem"><span class="dc-mu">{quando}</span> · '
+                          f'<b>{e(ev["paciente"])}</b> {verbo} {e(ev["alvo"])}{por}</p>')
+        html("".join(linhas))
+        st.caption("Mostra as últimas 60 mudanças. Nenhum dado de saúde aparece aqui.")
 
 
 def _qtd(n: int, um: str, varios: str) -> str:
@@ -342,9 +468,13 @@ def render_painel() -> None:
     titulo_tela(info["nome"], f"{org.TIPOS.get(info.get('tipo'), '')} · painel do administrador")
     secao("Resumo", " · ".join(_qtd(len(dados[k]), um, varios) for k, um, varios in (
         ("pacientes", "paciente", "pacientes"), ("membros", "membro", "membros"), ("equipes", "equipe", "equipes"))))
+    ind = org.indicadores(dados)
+    if dados["pacientes"] or dados["membros"]:
+        _pendencias(ind)
     _codigo_gerado(org_id)
-    _pacientes(org_id, dados)
-    _equipes(org_id, dados)
-    _membros(org_id, dados)
+    _pacientes(org_id, dados, ind)
+    _equipes(org_id, dados, ind)
+    _membros(org_id, dados, ind)
     _convites(org_id, dados)
+    _historico(org_id)
     auditoria.da_instituicao(org_id)

@@ -14,7 +14,7 @@ from core.modelos import TIPOS_SINAL, Medicamento
 from core.tempo import agora, para_datetime
 from services import autorizador as az
 from services.autorizador import AcessoNegado
-from services.compartilhar import nome_exibicao
+from services.compartilhar import nome_exibicao, mascarar_email
 
 
 def _algum(repo, *permissoes) -> bool:
@@ -33,7 +33,7 @@ def nomes_autores(repo) -> dict[str, str]:
                 nomes[str(c["id"])] = nome_exibicao(c)
             try:  # pessoas de instituições (arquivo database/23)
                 for c in repo.atendentes_institucionais(repo.uid):
-                    nomes.setdefault(str(c["id"]), f'{(c.get("nome") or "").split("@")[0]} ({c.get("organizacao")})')
+                    nomes.setdefault(str(c["id"]), f'{mascarar_email(c.get("nome"))} ({c.get("organizacao")})')
             except Exception:
                 pass
     except Exception:  # sem permissão de ver a lista: mostra só "outra pessoa"

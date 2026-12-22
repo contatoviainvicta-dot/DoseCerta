@@ -135,3 +135,28 @@ def cancelar_convite(repo, quem: str, paciente_id: str, codigo_hash: str) -> Non
                                   "resultado": "permitido"})
     except Exception:
         pass
+
+
+# ---------- revisão dos vínculos antigos (auditoria, etapa 2) ----------
+def vinculos_a_revisar(repo, quem: str, paciente_id: str) -> list[dict]:
+    """Pessoas cujas permissões o paciente nunca escolheu (migradas como familiar). Só o paciente vê."""
+    _so_o_paciente(quem, paciente_id)
+    try:
+        return repo.revisao_vinculos(paciente_id)
+    except Exception:   # arquivo database/27_revisao_permissoes.sql ainda não rodado
+        return []
+
+
+def confirmar_permissoes(repo, quem: str, paciente_id: str, ator_id: str) -> None:
+    """O paciente confirma as permissões como estão. A partir daí elas valem sempre (mesmo no modo observar)."""
+    _so_o_paciente(quem, paciente_id)
+    if not repo.confirmar_vinculo(paciente_id, ator_id):
+        raise ErroConta("Essa pessoa não acompanha mais você.")
+
+
+def mascarar_email(email: str | None) -> str:
+    """'carla.souza@gmail.com' -> 'ca•••@gmail.com': dá para reconhecer sem expor o endereço."""
+    if not email or "@" not in email:
+        return email or ""
+    usuario, dominio = email.split("@", 1)
+    return f"{usuario[:2]}•••@{dominio}"

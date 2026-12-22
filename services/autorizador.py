@@ -95,7 +95,8 @@ REGRAS: dict[str, tuple[bool, object]] = {
         "revogar_vinculo", "registrar_auditoria", "inserir_doses", "apagar_tudo",
         "listar_convites", "cancelar_convite", "definir_permissoes", "historico_acessos",
         "acesso_institucional", "pacientes_institucionais", "rpc_org",
-        "login_situacao", "login_falhou", "login_ok", "atividade_conta")},
+        "login_situacao", "login_falhou", "login_ok", "atividade_conta",
+        "revisao_vinculos", "confirmar_vinculo")},
     "listar_cuidadores": (False, (VISUALIZAR_RELATORIOS, GERENCIAR_CUIDADORES)),
     "atendentes_institucionais": (False, (VISUALIZAR_RELATORIOS, GERENCIAR_CUIDADORES)),
     "obter_config": (False, VINCULO),
@@ -246,6 +247,12 @@ class RepoProtegido:
                 if self._em_callback and self._em_callback():
                     return None
                 raise
+            if nome in ("listar_cuidadores", "atendentes_institucionais") and not self._ctx.titular:
+                # quem acompanha vê os outros pelo nome; o e-mail aparece mascarado
+                from services.compartilhar import mascarar_email
+                return [{**c, "email": mascarar_email(c.get("email")),
+                         "nome": mascarar_email(c.get("nome")) if "@" in (c.get("nome") or "") else c.get("nome")}
+                        for c in (alvo(*args, **kwargs) or [])]
             if nome == "obter_perfil" and not self._ctx.titular:
                 # quem acompanha recebe só os campos que pode ver, e ler não cria perfil
                 return perfil_minimo(alvo(*args, **{**kwargs, "criar": False}), self._ctx)

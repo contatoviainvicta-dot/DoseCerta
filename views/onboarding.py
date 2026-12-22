@@ -19,7 +19,7 @@ from services.exemplo import carregar_exemplo
 from ui.componentes import barra, chip, e, html, svg
 from ui.dialogos import editar_alergias, novo_medicamento
 from ui.sessao import sair, usuario_atual
-from views import compartilhar, telegram
+from views import compartilhar, organizacao, telegram
 
 TEXTO = {   # título e orientação de cada etapa
     "boas_vindas": ("Bem-vindo ao DoseCerta", "Leva uns 3 minutos. Dá para parar e continuar depois."),
@@ -31,6 +31,9 @@ TEXTO = {   # título e orientação de cada etapa
     "telegram": ("Lembretes no Telegram", "Opcional: os lembretes chegam mesmo com o app fechado."),
     "objetivo": ("O que você quer fazer?", "Dá para fazer os dois: comece por um e o outro fica para depois."),
     "codigo": ("Use o código que você recebeu", "A pessoa (ou a instituição) gera o código no app e envia para você."),
+    "modo": ("Como você vai trabalhar?", "Escolha o que combina com você agora. Dá para mudar depois."),
+    "instituicao": ("Sua instituição", "Crie a instituição. Você organiza a equipe sem ver dados de saúde."),
+    "pacientes": ("Seus pacientes", "Só aparece quem liberou o acesso para você."),
     "permissoes": ("O que você pode fazer", "Quem decide é a pessoa acompanhada. Só ela pode mudar isso."),
     "central": ("Central de cuidados", "Todas as pessoas que você acompanha, numa tela só."),
     "conclusao": ("Tudo pronto!", "Veja o resumo. Dá para voltar aqui quando quiser, em Rede."),
@@ -50,6 +53,17 @@ def _fazer(acao, *args) -> None:
         st.session_state["_aviso_erro"] = str(erro)
     except (ValueError, AcessoNegado) as erro:
         st.session_state["_aviso_erro"] = str(erro) or "Não foi possível continuar."
+
+
+def _voltar(estado: Estado) -> None:
+    """Familiar e profissional pulam etapas em bloco (ex.: sem código): Voltar vai para a última etapa
+    que a pessoa realmente viu. No paciente, Voltar passa também pelas puladas (dá para fazer agora)."""
+    if estado.perfil in ("familiar", "profissional") and estado.etapa_atual in estado.roteiro:
+        r = estado.roteiro
+        alvo = next((x for x in reversed(r[:r.index(estado.etapa_atual)]) if x not in estado.puladas), r[0])
+        _fazer(servico.ir_para, estado, alvo)
+    else:
+        _fazer(servico.voltar, estado)
 
 
 def _salvar_campo(repo, campo: str, chave: str) -> None:
@@ -73,6 +87,11 @@ def _identificar(repo, estado: Estado, perfil: Perfil) -> None:
 def _exemplo(repo, estado: Estado, nome: str) -> None:
     carregar_exemplo(repo, nome)
     _fazer(servico.avancar, estado)
+
+
+def _concluir_painel(estado: Estado, org_id: str) -> None:
+    _concluir(estado, "organizacao")
+    organizacao._ir_painel(org_id)          # volta para a conta própria e abre o painel
 
 
 def _concluir(estado: Estado, destino: str = "hoje") -> None:
@@ -106,7 +125,7 @@ def _rodape(estado: Estado, continuar: str = "Continuar", acao=None, args=(), po
         with st.container(horizontal=True):
             if pode_voltar and estado.etapa_atual != "boas_vindas":
                 st.button("Voltar", width="stretch", key="onb_voltar", icon=":material/arrow_back:",
-                          on_click=_fazer, args=(servico.voltar, estado))
+                          on_click=_voltar, args=(estado,))
             if opcional:
                 st.button("Pular", width="stretch", key="onb_pular", icon=":material/skip_next:",
                           on_click=lambda: _fazer(servico.avancar, estado, True))
@@ -149,7 +168,7 @@ def _perfil(estado: Estado) -> None:
     st.caption("A escolha não libera dados de ninguém: quem acompanha só vê o que o paciente permitir.")
     with st.container(horizontal=True):
         st.button("Voltar", width="stretch", key="onb_voltar", icon=":material/arrow_back:",
-                  on_click=_fazer, args=(servico.voltar, estado))
+                  on_click=_voltar, args=(estado,))
 
 
 def _identificacao(estado: Estado, repo, perfil: Perfil) -> None:
@@ -251,12 +270,51 @@ def _objetivo(estado: Estado, repo, perfil: Perfil) -> None:
                           on_click=_virar_paciente, args=(repo, estado, perfil))
     st.caption("Escolheu cuidar dos seus remédios? Você ainda pode usar um código depois, em Rede › Conta compartilhada.")
     st.button("Voltar", width="stretch", key="onb_voltar", icon=":material/arrow_back:",
-              on_click=_fazer, args=(servico.voltar, estado))
+              on_click=_voltar, args=(estado,))
+
+
+def _instituicoes() -> list[dict]:
+    return servico.instituicoes(obter_repositorio(), _uid())
+
+
+def _nome_papel(papel: str) -> str:
+    from services import organizacoes
+    return compartilhar.PAPEIS[papel][0] if papel in compartilhar.PAPEIS else organizacoes.nome_papel(papel)
+
+
+def _modo(estado: Estado) -> None:
+    opcoes = [("instituicao", "estrela", "Tenho código de uma instituição", "A clínica, casa de repouso ou empresa "
+               "me mandou um código.", (servico.avancar, estado)),
+              ("paciente", "coracao", "Tenho código de um paciente", "Atendo a pessoa por conta própria e ela "
+               "(ou a família) me mandou um código.", (servico.avancar, estado)),
+              ("admin", "calendario", "Vou administrar uma instituição", "Quero cadastrar a minha clínica ou empresa "
+               "e organizar a equipe.", (servico.avancar_para, estado, "instituicao")),
+              ("sem", "relogio", "Ainda não tenho código", "Vou receber depois. Termino a configuração agora.",
+               (servico.avancar_para, estado, "conclusao"))]
+    for chave, icone, titulo, texto, acao in opcoes:
+        with st.container(key=f"card_onb_modo_{chave}"):
+            html(f'<div class="dc" style="display:flex;gap:.75rem;align-items:flex-start">'
+                 f'<span class="dc-onb-ico">{svg(icone, 22, 2.2)}</span><div><p style="margin:0;font-weight:700;'
+                 f'font-size:1.05rem">{e(titulo)}</p><p class="dc-mu" style="margin:.15rem 0 0">{e(texto)}</p></div></div>')
+            st.button("Escolher", width="stretch", key=f"onb_modo_{chave}", on_click=_fazer, args=acao,
+                      type="primary" if chave == "instituicao" else "secondary")
+    st.caption("Escolher não libera nenhum paciente: o acesso vem do convite do paciente ou da autorização "
+               "que ele dá à instituição.")
+    st.button("Voltar", width="stretch", key="onb_voltar", icon=":material/arrow_back:",
+              on_click=_voltar, args=(estado,))
+
+
+def _onde_trabalha(insts: list[dict]) -> None:
+    if insts:
+        html('<p class="dc" style="margin:0 0 .3rem"><b>Você faz parte de</b></p><p class="dc">'
+             + " ".join(chip(f'{o["nome"]} · {_nome_papel(o["papel"])}', "ok") for o in insts) + "</p>")
 
 
 def _codigo(estado: Estado) -> None:
-    pessoas = _acompanhados() if estado.perfil == "familiar" else []
+    pessoas = _acompanhados()
+    insts = _instituicoes() if estado.perfil == "profissional" else []
     with st.container(key="card_onb_codigo"):
+        _onde_trabalha(insts)
         if pessoas:
             html('<p class="dc" style="margin:0 0 .3rem"><b>Você já acompanha</b></p><p class="dc">'
                  + " ".join(chip(x["nome"], "ok") for x in pessoas) + "</p>")
@@ -266,19 +324,63 @@ def _codigo(estado: Estado) -> None:
             if pessoas:
                 st.caption("Vai acompanhar mais alguém? Digite o outro código.")
             compartilhar.form_codigo("onboarding")
-    if estado.perfil == "familiar":
-        if pessoas:
-            _rodape(estado, pode_pular=False)
+    if estado.perfil in ("familiar", "profissional"):
+        if pessoas or insts:
+            if estado.perfil == "profissional":       # com código não passa por "Sua instituição"
+                _rodape(estado, pode_pular=False, args=(servico.avancar_para, estado, "pacientes"))
+            else:
+                _rodape(estado, pode_pular=False)
         else:
             st.button("Ainda não tenho código", type="primary", width="stretch", key="onb_sem_codigo",
                       icon=":material/schedule:", on_click=_fazer, args=(servico.pular_ate, estado, "conclusao"),
                       help="Quando receber o código, use em Rede › Conta compartilhada.")
             st.button("Voltar", width="stretch", key="onb_voltar", icon=":material/arrow_back:",
-                      on_click=_fazer, args=(servico.voltar, estado))
+                      on_click=_voltar, args=(estado,))
         return
     _rodape(estado, "Já usei o código" if estado.etapa_atual == "codigo" else "Continuar")
     st.button("Ainda não tenho código", type="tertiary", width="stretch", key="onb_sem_codigo",
               on_click=lambda: _fazer(servico.avancar, estado, True))
+
+
+def _instituicao(estado: Estado) -> None:
+    if modo_demonstracao():
+        st.info("No modo demonstração não dá para criar instituição. Ela funciona com o banco de dados configurado.")
+    else:
+        organizacao.cartao()
+    admin = [o for o in _instituicoes() if o["papel"] == "admin_institucional"]
+    if admin:
+        st.caption("Na tela final, toque em **Abrir o painel** para gerar códigos para a equipe e para os pacientes.")
+    st.button("Continuar", type="primary", width="stretch", key="onb_continuar", icon=":material/arrow_forward:",
+              icon_position="right", on_click=_fazer, args=(servico.avancar_para, estado, "conclusao"))
+    with st.container(horizontal=True):
+        st.button("Voltar", width="stretch", key="onb_voltar", icon=":material/arrow_back:",
+                  on_click=_voltar, args=(estado,))
+        st.button("Pular", width="stretch", key="onb_pular", icon=":material/skip_next:",
+                  on_click=lambda: _fazer(servico.pular_ate, estado, "conclusao"))
+
+
+def _pacientes(estado: Estado) -> None:
+    pessoas, insts = _acompanhados(), _instituicoes()
+    _onde_trabalha(insts)
+    if not pessoas:
+        if [o for o in insts if o["papel"] != "admin_institucional"]:
+            st.info("Ainda não há pacientes para você. Eles aparecem quando o administrador atribuir o paciente "
+                    "a você (ou à sua equipe) e o paciente autorizar a instituição.", icon=":material/schedule:")
+        else:
+            st.info("Ainda não há pacientes para você. Eles aparecem quando alguém aceitar o seu acesso.",
+                    icon=":material/schedule:")
+    for i, x in enumerate(pessoas):
+        with st.container(key=f"card_onb_pac_{i}"):
+            pode = [texto for p, texto in DESCRICAO.items() if p in x["permissoes"]]   # ordem fixa
+            onde = f' · {e(x["organizacao"])}' if x.get("organizacao") else ""
+            html(f'<p class="dc" style="margin:0"><b>{e(x["nome"])}</b> · {e(_nome_papel(x["papel"]))}{onde}</p>'
+                 + (f'<p class="dc" style="margin:.4rem 0 0">{" ".join(chip(t) for t in pode)}</p>' if pode else
+                    '<p class="dc dc-mu" style="margin:.4rem 0 0">Por enquanto, nenhuma ação liberada.</p>'))
+    if pessoas:
+        st.caption("Quem libera é o paciente. Alterar a receita continua só com ele e a família.")
+        _rodape(estado)
+    else:                     # sem pacientes, a apresentação da Central fica para depois
+        _rodape(estado, args=(servico.avancar_para, estado, "conclusao"))
 
 
 def _permissoes(estado: Estado) -> None:
@@ -321,7 +423,18 @@ def _conclusao(estado: Estado, perfil: Perfil) -> None:
              f'{e(PERFIS[estado.perfil][0])}</p>')
         if feitas:
             html('<p class="dc" style="margin:.5rem 0 0">' + " ".join(chip(f, "ok") for f in feitas) + "</p>")
-        pessoas = _acompanhados() if estado.perfil == "familiar" else []
+        pessoas = _acompanhados() if estado.perfil in ("familiar", "profissional") else []
+        admin = []
+        if estado.perfil == "profissional":
+            insts = _instituicoes()
+            admin = [o for o in insts if o["papel"] == "admin_institucional"]
+            _onde_trabalha(insts)
+            html('<p class="dc" style="margin:.5rem 0 0">' + (
+                "Seus pacientes: " + ", ".join(e(x["nome"]) for x in pessoas) if pessoas else
+                "Ainda sem pacientes. Quando receber um código, use em Rede › Conta compartilhada.") + "</p>")
+            depois = [x for x in depois if x != "instituicao"]     # criar instituição fica em Rede › Instituições
+            if not pessoas:
+                depois = [x for x in depois if x == "codigo"]
         if estado.perfil == "familiar":
             html('<p class="dc" style="margin:.5rem 0 0">' + (
                 "Você acompanha: " + ", ".join(e(x["nome"]) for x in pessoas) if pessoas else
@@ -334,14 +447,17 @@ def _conclusao(estado: Estado, perfil: Perfil) -> None:
             for x in depois:
                 st.button(f"Fazer agora: {ETAPAS[x][0]}", width="stretch", key=f"onb_ir_{x}",
                           icon=":material/undo:", on_click=_fazer, args=(servico.retomar, estado, x))
-    if pessoas:                     # familiar: termina na Central, com todos que acompanha
+    if pessoas:                     # familiar/profissional: termina na Central, com todos que acompanha
         st.button("Abrir a Central", type="primary", width="stretch", key="onb_concluir", icon=":material/dashboard:",
                   on_click=_concluir, args=(estado, "central"))
+    elif admin:                     # administrador: termina no painel da instituição (o banco confere)
+        st.button(f"Abrir o painel da {admin[0]['nome']}", type="primary", width="stretch", key="onb_concluir",
+                  icon=":material/apartment:", on_click=_concluir_painel, args=(estado, admin[0]["id"]))
     else:
         st.button("Ir para o Início", type="primary", width="stretch", key="onb_concluir", icon=":material/home:",
                   on_click=_concluir, args=(estado,))
     st.button("Voltar", width="stretch", key="onb_voltar", icon=":material/arrow_back:",
-              on_click=_fazer, args=(servico.voltar, estado))
+              on_click=_voltar, args=(estado,))
 
 
 def render(estado: Estado, repo, perfil: Perfil) -> None:
@@ -366,6 +482,12 @@ def render(estado: Estado, repo, perfil: Perfil) -> None:
         _telegram(estado, repo, perfil)
     elif etapa == "objetivo":
         _objetivo(estado, repo, perfil)
+    elif etapa == "modo":
+        _modo(estado)
+    elif etapa == "instituicao":
+        _instituicao(estado)
+    elif etapa == "pacientes":
+        _pacientes(estado)
     elif etapa == "codigo":
         _codigo(estado)
     elif etapa == "permissoes":
@@ -387,16 +509,34 @@ def cartao_continuar(estado: Estado) -> None:
                   on_click=_fazer, args=(servico.retomar, estado))
 
 
+def _ir_central() -> None:
+    st.session_state["aba"] = "central"
+    st.query_params["aba"] = "central"
+
+
 def inicio_sem_tratamento(estado: Estado, contas: list[dict]) -> None:
     """Início da conta de quem só acompanha outras pessoas (sem remédios próprios)."""
     from ui.sessao import trocar_conta
     outras = [c for c in contas if not c.get("propria")]
+    try:
+        admin = [o for o in _instituicoes() if o["papel"] == "admin_institucional"]
+    except VerificacaoIndisponivel:
+        admin = []
     with st.container(key="card_onb_acompanhante"):
         st.subheader("Sua conta")
         st.write("Você não tem remédios cadastrados na sua conta.")
-        for c in outras:
+        if outras:
+            st.button(f"Abrir a Central ({len(outras)} {'pessoa' if len(outras) == 1 else 'pessoas'})",
+                      type="primary", width="stretch", key="onb_central", icon=":material/dashboard:",
+                      on_click=_ir_central)
+        for c in outras[:5]:
             st.button(f"Abrir {c['nome']}", width="stretch", key=f"onb_abrir_{c['id'][:8]}",
                       icon=":material/arrow_forward:", on_click=trocar_conta, args=(c["id"],))
+        if len(outras) > 5:
+            st.caption(f"E mais {len(outras) - 5} na Central.")
+        for o in admin:
+            st.button(f"Abrir o painel da {o['nome']}", width="stretch", key=f"onb_painel_{o['id'][:8]}",
+                      icon=":material/apartment:", on_click=organizacao._ir_painel, args=(o["id"],))
         if not outras:
             st.caption("Quando alguém liberar o acesso, a pessoa aparece aqui e no topo da tela.")
     with st.expander("Usar um código de convite", icon=":material/key:"):

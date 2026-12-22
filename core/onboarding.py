@@ -23,14 +23,18 @@ ETAPAS = {
     "rotina": ("Sua rotina", False),
     "rede": ("Rede de cuidado", False),
     "telegram": ("Telegram", False),
+    "objetivo": ("O que você quer fazer", True),
     "codigo": ("Código de convite", False),
+    "permissoes": ("O que você pode fazer", False),
+    "central": ("Central de cuidados", False),
     "conclusao": ("Pronto", True),
 }
 
 ROTEIROS = {
     None: ["boas_vindas", "perfil"],
     "paciente": ["boas_vindas", "perfil", "identificacao", "tratamento", "rotina", "rede", "telegram", "conclusao"],
-    "familiar": ["boas_vindas", "perfil", "identificacao", "codigo", "conclusao"],
+    "familiar": ["boas_vindas", "perfil", "identificacao", "objetivo", "codigo", "permissoes", "central",
+                 "conclusao"],
     "profissional": ["boas_vindas", "perfil", "identificacao", "codigo", "conclusao"],
 }
 
@@ -112,6 +116,26 @@ def escolher_perfil(estado: Estado, perfil: str) -> Estado:
     novo = replace(estado, perfil=perfil, concluidas=tuple(dict.fromkeys(concluidas)),
                    puladas=() if mudou else estado.puladas)
     return replace(novo, etapa_atual=proxima(replace(novo, etapa_atual="perfil")))
+
+
+def pular_ate(estado: Estado, alvo: str) -> Estado:
+    """Pula de uma vez as etapas opcionais entre a atual e `alvo` (ex.: familiar sem código vai direto ao fim:
+    'o que você pode fazer' e 'Central' não fazem sentido sem ninguém acompanhado)."""
+    r = estado.roteiro
+    if alvo not in r or estado.etapa_atual not in r or r.index(alvo) <= r.index(estado.etapa_atual):
+        raise ValueError(alvo)
+    meio = r[r.index(estado.etapa_atual):r.index(alvo)]
+    if any(ETAPAS[x][1] for x in meio):
+        raise ValueError("Há etapa obrigatória no caminho.")
+    puladas = tuple(x for x in estado.puladas if x not in meio) + tuple(x for x in meio if x not in estado.concluidas)
+    return replace(estado, puladas=puladas, etapa_atual=alvo)
+
+
+def virar_paciente(estado: Estado) -> Estado:
+    """Familiar que escolheu cuidar dos próprios remédios: segue o caminho do paciente a partir do
+    cadastro, sem repetir boas-vindas, perfil e identificação."""
+    feitas = tuple(x for x in ("boas_vindas", "perfil", "identificacao") if x in estado.concluidas)
+    return replace(estado, perfil="paciente", concluidas=feitas, puladas=(), etapa_atual="tratamento")
 
 
 def ir_para(estado: Estado, etapa: str) -> Estado:

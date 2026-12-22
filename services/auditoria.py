@@ -35,6 +35,9 @@ ACOES = {
     "equipe_criada": "criou uma equipe",
     "equipe_membro_incluido": "incluiu alguém numa equipe",
     "equipe_membro_retirado": "retirou alguém de uma equipe",
+    "onboarding_perfil": "escolheu o perfil na configuração inicial",
+    "onboarding_concluido": "concluiu a configuração inicial",
+    "onboarding_reaberto": "reabriu a configuração inicial",
 }
 TOM = {"negado": "bad", "observado": "wa", "permitido": ""}
 ROTULO_RESULTADO = {"negado": "Bloqueado", "observado": "Sem permissão (só registrado)", "permitido": ""}

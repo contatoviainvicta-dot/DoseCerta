@@ -10,7 +10,7 @@ import streamlit as st
 from data import obter_repositorio, obter_repositorio_paciente
 from services import painel
 from services.alertas_inteligentes import AVISO, NOMES_NIVEL
-from services.autorizador import NOMES_PAPEL
+from services.autorizador import NOMES_PAPEL, AcessoNegado
 from services.contexto import montar
 from ui.componentes import chip, e, html, secao, titulo_tela
 from ui.sessao import trocar_conta
@@ -25,7 +25,13 @@ def _abrir(conta_id: str) -> None:
 
 
 def _resumir(usuario_id: str, conta: dict) -> dict | None:
-    ctx = montar(obter_repositorio(), usuario_id, conta["id"])
+    try:
+        ctx = montar(obter_repositorio(), usuario_id, conta["id"])
+    except AcessoNegado:          # não deu para conferir o acesso: o cartão avisa, sem dados
+        return {"id": conta["id"], "titulo": conta["nome"], "papel": "", "propria": conta["propria"],
+                "org": conta.get("org"), "nome": "", "iniciado": False, "sem_permissao": False, "erro": True,
+                "feitas": 0, "total": 0, "proxima": None, "alertas": [], "niveis": {}, "atrasadas": 0,
+                "estoque_baixo": False, "consulta_hoje": False}
     if ctx is None:
         return None
     try:

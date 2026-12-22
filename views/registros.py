@@ -9,6 +9,7 @@ from core.config import FUSO
 from core.tempo import hoje
 from data import obter_repositorio, obter_repositorio_paciente
 from services import registros
+from services.autorizador import AcessoNegado
 from services.contexto import montar
 from ui.componentes import e, html
 from ui.sessao import usuario_atual
@@ -46,7 +47,11 @@ def mostrar(repo, dias: int = DIAS) -> None:
 def dialogo(conta_id: str, nome: str) -> None:
     """Aberto pela Central. O id vem da tela, então o vínculo é conferido de novo no banco."""
     usuario = usuario_atual() or {}
-    ctx = montar(obter_repositorio(), usuario.get("id"), conta_id)
+    try:
+        ctx = montar(obter_repositorio(), usuario.get("id"), conta_id)
+    except AcessoNegado as erro:
+        st.error(str(erro))
+        return
     if ctx is None:
         st.error("Você não acompanha mais esta pessoa.")
         return

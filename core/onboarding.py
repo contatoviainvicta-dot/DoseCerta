@@ -25,6 +25,9 @@ ETAPAS = {
     "telegram": ("Telegram", False),
     "objetivo": ("O que você quer fazer", True),
     "codigo": ("Código de convite", False),
+    "modo": ("Como você vai trabalhar", True),
+    "instituicao": ("Sua instituição", False),
+    "pacientes": ("Seus pacientes", False),
     "permissoes": ("O que você pode fazer", False),
     "central": ("Central de cuidados", False),
     "conclusao": ("Pronto", True),
@@ -35,7 +38,8 @@ ROTEIROS = {
     "paciente": ["boas_vindas", "perfil", "identificacao", "tratamento", "rotina", "rede", "telegram", "conclusao"],
     "familiar": ["boas_vindas", "perfil", "identificacao", "objetivo", "codigo", "permissoes", "central",
                  "conclusao"],
-    "profissional": ["boas_vindas", "perfil", "identificacao", "codigo", "conclusao"],
+    "profissional": ["boas_vindas", "perfil", "identificacao", "modo", "codigo", "instituicao", "pacientes",
+                     "central", "conclusao"],
 }
 
 
@@ -129,6 +133,25 @@ def pular_ate(estado: Estado, alvo: str) -> Estado:
         raise ValueError("Há etapa obrigatória no caminho.")
     puladas = tuple(x for x in estado.puladas if x not in meio) + tuple(x for x in meio if x not in estado.concluidas)
     return replace(estado, puladas=puladas, etapa_atual=alvo)
+
+
+def avancar_para(estado: Estado, alvo: str) -> Estado:
+    """Conclui a etapa atual e vai direto para `alvo`, pulando as opcionais do meio (ex.: profissional com
+    código não passa por 'Sua instituição'; quem vai administrar não passa pelo código)."""
+    r = estado.roteiro
+    if alvo not in r or estado.etapa_atual not in r or r.index(alvo) <= r.index(estado.etapa_atual):
+        raise ValueError(alvo)
+    meio = r[r.index(estado.etapa_atual) + 1:r.index(alvo)]
+    if any(ETAPAS[x][1] for x in meio):
+        raise ValueError("Há etapa obrigatória no caminho.")
+    feito = _concluir_etapa(estado, estado.etapa_atual)
+    puladas = tuple(x for x in feito.puladas if x not in meio) + tuple(x for x in meio if x not in feito.concluidas)
+    return replace(feito, puladas=puladas, etapa_atual=alvo)
+
+
+def _concluir_etapa(estado: Estado, etapa: str) -> Estado:
+    return replace(estado, concluidas=tuple(x for x in estado.concluidas if x != etapa) + (etapa,),
+                   puladas=tuple(x for x in estado.puladas if x != etapa))
 
 
 def virar_paciente(estado: Estado) -> Estado:

@@ -134,7 +134,12 @@ def acompanhados(base, usuario_id: str) -> list[dict]:
     (montar). Só leitura: o onboarding nunca muda permissão. Acesso revogado não aparece."""
     from services.compartilhar import nome_exibicao
     from services.contexto import montar
-    lista = list(base.listar_pacientes(usuario_id))
+    try:
+        lista = list(base.listar_pacientes(usuario_id))
+    except Exception as erro:
+        if not _por_migracao(erro):
+            raise VerificacaoIndisponivel() from erro
+        lista = []
     try:
         ja = {str(p["id"]) for p in lista}
         lista += [p for p in base.pacientes_institucionais(usuario_id) if str(p["id"]) not in ja]

@@ -367,3 +367,112 @@ def test_familiar_com_varias_pessoas(amb):
     for p in pacs:
         amb.vincular(p, fam)
     assert {x["id"] for x in servico.acompanhados(amb.repo(), fam)} == set(pacs)
+
+
+# ---------- Fase 4: profissional ----------
+def _pro_ate_modo(base, uid: str) -> Estado:
+    e = servico.avancar(base, uid, servico.carregar(base, uid, False, False))
+    e = servico.escolher_perfil(base, uid, e, "profissional")
+    return servico.avancar(base, uid, e)                      # identificação
+
+
+def test_roteiro_do_profissional():
+    assert nucleo.roteiro("profissional") == ["boas_vindas", "perfil", "identificacao", "modo", "codigo",
+                                              "instituicao", "pacientes", "central", "conclusao"]
+
+
+def test_avancar_para_conclui_atual_e_pula_o_meio():
+    e = Estado(perfil="profissional", etapa_atual="codigo", concluidas=("boas_vindas", "perfil", "identificacao",
+                                                                        "modo"))
+    e = nucleo.avancar_para(e, "pacientes")
+    assert e.etapa_atual == "pacientes" and "codigo" in e.concluidas and e.puladas == ("instituicao",)
+    with pytest.raises(ValueError):
+        nucleo.avancar_para(Estado(perfil="profissional", etapa_atual="perfil"), "conclusao")   # passa por obrigatória
+
+
+def test_profissional_sem_codigo_termina_sem_pacientes(amb):
+    uid = amb.conta("prosem")
+    base = amb.repo()
+    e = servico.avancar_para(base, uid, _pro_ate_modo(base, uid), "conclusao")
+    assert e.etapa_atual == "conclusao" and set(e.puladas) == {"codigo", "instituicao", "pacientes", "central"}
+    assert servico.concluir(base, uid, e).concluido
+    assert servico.acompanhados(amb.repo(), uid) == []
+
+
+def test_profissional_individual_ve_paciente_com_papel_conferido(amb):
+    pac, pro = amb.conta("ppac", com_exemplo=True), amb.conta("pind")
+    servico.iniciar(amb.repo(), pro)
+    e = servico.avancar(amb.repo(), pro, _pro_ate_modo(amb.repo(), pro))     # modo: código de paciente
+    amb.vincular(pac, pro)
+    amb.definir_papel(pac, pro, "cuidador")
+    e = servico.avancar_para(amb.repo(), pro, e, "pacientes")
+    assert e.etapa_atual == "pacientes" and "instituicao" in e.puladas
+    pessoas = servico.acompanhados(amb.repo(), pro)
+    assert pessoas[0]["papel"] == "cuidador" and "gerenciar_medicamentos" not in pessoas[0]["permissoes"]
+
+
+def test_escolher_profissional_nao_da_acesso_institucional(amb):
+    if amb.tipo != "supabase":
+        pytest.skip("instituições só existem no banco real")
+    from tests.test_organizacoes import _clinica, _paciente
+    adm, o = _clinica(amb)
+    pac = _paciente(amb, adm, o, "ana")                     # paciente autorizou a instituição
+    pro = amb.conta("pnovo")
+    base = amb.repo()
+    e = _pro_ate_modo(base, pro)
+    servico.avancar(base, pro, e)
+    assert montar(amb.repo(), pro, pac) is None             # não é membro: nada
+    assert servico.acompanhados(amb.repo(), pro) == [] and servico.instituicoes(amb.repo(), pro) == []
+
+
+def test_profissional_de_instituicao_so_ve_paciente_atribuido_e_autorizado(amb):
+    if amb.tipo != "supabase":
+        pytest.skip("instituições só existem no banco real")
+    from services import organizacoes as org
+    from tests.test_organizacoes import _clinica, _membro, _paciente
+    adm, o = _clinica(amb)
+    pro = _membro(amb, adm, o, "carla")                     # aceitou o código da instituição
+    assert [(x["nome"], x["papel"]) for x in servico.instituicoes(amb.repo(), pro)] == [("Clínica", "cuidador")]
+    pac = _paciente(amb, adm, o, "ana", autorizar=False)
+    assert servico.acompanhados(amb.repo(), pro) == []      # nem atribuído nem autorizado
+    org.atribuir(amb.repo(), adm, o, pac, membro_id=pro)
+    assert servico.acompanhados(amb.repo(), pro) == []      # atribuído, mas o paciente não autorizou
+    org.autorizar(amb.repo(), pac, o, org.SUGESTAO_PACIENTE)
+    pessoas = servico.acompanhados(amb.repo(), pro)
+    assert [x["id"] for x in pessoas] == [pac] and pessoas[0]["organizacao"] == "Clínica"
+    assert "gerenciar_medicamentos" not in pessoas[0]["permissoes"]
+    org.revogar(amb.repo(), pac, o)                         # paciente retira a autorização
+    assert servico.acompanhados(amb.repo(), pro) == []
+
+
+def test_administrador_nao_ve_pacientes_no_onboarding(amb):
+    if amb.tipo != "supabase":
+        pytest.skip("instituições só existem no banco real")
+    from tests.test_organizacoes import _clinica, _paciente
+    adm, o = _clinica(amb)
+    _paciente(amb, adm, o, "ana")
+    assert servico.acompanhados(amb.repo(), adm) == []       # sem dado clínico para o administrador
+    assert servico.instituicoes(amb.repo(), adm)[0]["papel"] == "admin_institucional"
+
+
+def test_profissional_com_muitos_pacientes(amb):
+    pro = amb.conta("pmuitos")
+    pacs = [amb.conta(f"pm{i}", com_exemplo=True) for i in range(6)]
+    for p in pacs:
+        amb.vincular(p, pro)
+        amb.definir_papel(p, pro, "cuidador")
+    pessoas = servico.acompanhados(amb.repo(), pro)
+    assert len(pessoas) == 6 and {x["papel"] for x in pessoas} == {"cuidador"}
+
+
+class _InstQuebrada:
+    def listar_pacientes(self, _):
+        return []
+
+    def pacientes_institucionais(self, _):
+        raise ConnectionError("fora do ar")
+
+
+def test_lista_de_pacientes_com_banco_fora_nao_aparece_pela_metade():
+    with pytest.raises(VerificacaoIndisponivel):
+        servico.acompanhados(_InstQuebrada(), "u")

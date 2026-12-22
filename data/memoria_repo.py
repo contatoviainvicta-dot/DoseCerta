@@ -26,6 +26,7 @@ class MemoriaRepo:
         self.db = armazem.setdefault("dados", {}).setdefault(usuario_id or "-", {})
         self.uid = usuario_id
         self.autor = usuario_id
+        self._armazem = armazem
         self._preparar()
 
     def _quem(self) -> str:
@@ -210,6 +211,37 @@ class MemoriaRepo:
             if p["paciente_id"] == paciente_id and p["ator_id"] == ator_id and p["status"] == "ativo":
                 p.update(papel=papel, permissoes=sorted(permissoes), personalizado=True, atualizado_por=por,
                          revisado_em=agora(), revisado_por=por)
+
+    # Central em lote (mesma regra do arquivo database/29)
+    def vinculos_do_ator(self, ator_id: str) -> list[dict]:
+        return [dict(p) for p in self.permissoes if p["ator_id"] == ator_id and p["status"] == "ativo"]
+
+    def central_lote(self, ator_id: str, pacientes: list[str], desde: date, dia: date,
+                     sinais_desde: datetime, aplic_desde: datetime) -> list[dict]:
+        saida = []
+        for pid in pacientes:
+            if pid != ator_id and not self.permissoes_vinculo(pid, ator_id):
+                continue                      # sem vínculo ativo: nem volta
+            r = MemoriaRepo(self._armazem, pid)
+            saida.append({"paciente_id": pid, "dados": {
+                "perfil": r.obter_perfil(criar=False), "medicamentos": r.medicamentos_desde(desde),
+                "doses": r.doses_no_periodo(desde, dia), "recusas": r.recusas_no_periodo(desde, dia),
+                "sinais": r.listar_sinais(sinais_desde), "consultas": r.listar_consultas(dia),
+                "aplicacoes": r.listar_aplicacoes(aplic_desde), "conferencias": r.listar_conferencias(),
+                "ultimo": r.ultimo_registro()}})
+        return saida
+
+    def ultimo_registro(self) -> dict | None:
+        itens = [(x.get(col), x.get("registrado_por"), tipo)
+                 for chave, col, tipo in (("doses", "tomado_em", "dose"), ("recusas", "registrado_em", "recusa"),
+                                          ("sinais", "medido_em", "sinal"), ("sintomas", "registrado_em", "sintoma"))
+                 for x in self.db.get(chave, []) if x.get(col)]
+        if not itens:
+            return None
+        quando, por, tipo = max(itens, key=lambda i: para_datetime(i[0]))
+        conta = next((c for c in self.contas.values() if c["id"] == por), {})
+        nome = ((self.armazem_dados.get(por) or {}).get("perfil") or {}).get("nome") if por else None
+        return {"quando": quando, "por": por, "tipo": tipo, "por_nome": nome or conta.get("email") or ""}
 
     # revisão dos vínculos antigos (mesma regra do arquivo database/27)
     @staticmethod

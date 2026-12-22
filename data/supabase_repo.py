@@ -175,6 +175,17 @@ class SupabaseRepo:
                                                 "revisado_em": agora().isoformat(), "revisado_por": por})
          .eq("paciente_id", paciente_id).eq("ator_id", ator_id).eq("status", "ativo").execute())
 
+    # Central em lote (arquivo database/29): vínculos do ator e dados de vários pacientes numa consulta
+    def vinculos_do_ator(self, ator_id: str) -> list[dict]:
+        return (self._t("permissoes_paciente").select("*").eq("ator_id", ator_id).eq("status", "ativo")
+                .execute().data or [])
+
+    def central_lote(self, ator_id: str, pacientes: list[str], desde: date, dia: date,
+                     sinais_desde: datetime, aplic_desde: datetime) -> list[dict]:
+        return self.c.rpc("central_lote", {
+            "p_ator": ator_id, "p_pacientes": list(pacientes), "p_desde": desde.isoformat(), "p_dia": dia.isoformat(),
+            "p_sinais_desde": sinais_desde.isoformat(), "p_aplic_desde": aplic_desde.isoformat()}).execute().data or []
+
     # revisão dos vínculos antigos (arquivo database/27)
     def revisao_vinculos(self, paciente_id: str) -> list[dict]:
         return self.c.rpc("revisao_vinculos", {"p_paciente": paciente_id}).execute().data or []
@@ -312,6 +323,27 @@ class SupabaseRepo:
          .eq("data", dia.isoformat()).eq("horario", horario).execute())
 
     # ---------- sinais vitais ----------
+    def ultimo_registro(self) -> dict | None:
+        """Último registro (dose, recusa, sinal ou sintoma) e quem fez."""
+        achados = []
+        for tabela, col, tipo in (("doses_tomadas", "tomado_em", "dose"), ("doses_recusadas", "registrado_em", "recusa"),
+                                  ("sinais_vitais", "medido_em", "sinal"), ("sintomas", "registrado_em", "sintoma")):
+            try:
+                r = (self._t(tabela).select(f"{col},registrado_por").eq("usuario_id", self.uid)
+                     .not_.is_(col, "null").order(col, desc=True).limit(1).execute().data)
+            except Exception:  # tabela de um arquivo ainda não rodado
+                continue
+            if r:
+                achados.append({"quando": r[0][col], "por": r[0].get("registrado_por"), "tipo": tipo})
+        if not achados:
+            return None
+        u = max(achados, key=lambda a: para_datetime(a["quando"]))
+        if u["por"]:
+            conta = (self._t("usuarios").select("email").eq("id", u["por"]).limit(1).execute().data or [{}])[0]
+            pf = (self._t("perfis").select("nome").eq("usuario_id", u["por"]).limit(1).execute().data or [{}])[0]
+            u["por_nome"] = pf.get("nome") or conta.get("email") or ""
+        return u
+
     def listar_sinais(self, desde: datetime) -> list[dict]:
         return (self._t("sinais_vitais").select("*").eq("usuario_id", self.uid).gte("medido_em", desde.isoformat())
                 .order("medido_em", desc=True).execute().data)

@@ -271,4 +271,4 @@ def test_historico_mostra_nome_de_quem_e_da_instituicao(b):
     med, hora = _uma_dose(rc)
     rc.marcar_dose(med, hoje(), hora)
     nomes = registros.nomes_autores(b.protegido(p, p))
-    assert "Clínica Sol" in nomes[c] and nomes[c].startswith("teste-carla")
+    assert "Clínica Sol" in nomes[c] and nomes[c].startswith("te•••@")

@@ -186,6 +186,15 @@ class SupabaseRepo:
             "p_ator": ator_id, "p_pacientes": list(pacientes), "p_desde": desde.isoformat(), "p_dia": dia.isoformat(),
             "p_sinais_desde": sinais_desde.isoformat(), "p_aplic_desde": aplic_desde.isoformat()}).execute().data or []
 
+    # onboarding (arquivo database/31): progresso da configuração inicial da própria conta
+    def obter_onboarding(self, usuario_id: str) -> dict | None:
+        r = self._t("onboarding").select("*").eq("usuario_id", usuario_id).limit(1).execute().data
+        return r[0] if r else None
+
+    def salvar_onboarding(self, usuario_id: str, dados: dict) -> None:
+        self._t("onboarding").upsert({**dados, "usuario_id": usuario_id, "atualizado_em": agora().isoformat()},
+                                     on_conflict="usuario_id").execute()
+
     # revisão dos vínculos antigos (arquivo database/27)
     def revisao_vinculos(self, paciente_id: str) -> list[dict]:
         return self.c.rpc("revisao_vinculos", {"p_paciente": paciente_id}).execute().data or []

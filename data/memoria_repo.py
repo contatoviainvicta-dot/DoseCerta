@@ -243,6 +243,18 @@ class MemoriaRepo:
         nome = ((self.armazem_dados.get(por) or {}).get("perfil") or {}).get("nome") if por else None
         return {"quando": quando, "por": por, "tipo": tipo, "por_nome": nome or conta.get("email") or ""}
 
+    # onboarding (mesma tabela do arquivo database/31)
+    def obter_onboarding(self, usuario_id: str) -> dict | None:
+        o = self._armazem.setdefault("onboarding", {}).get(usuario_id)
+        return dict(o, etapas_concluidas=list(o["etapas_concluidas"]), etapas_puladas=list(o["etapas_puladas"])) if o else None
+
+    def salvar_onboarding(self, usuario_id: str, dados: dict) -> None:
+        tabela = self._armazem.setdefault("onboarding", {})
+        atual = tabela.get(usuario_id) or {"usuario_id": usuario_id, "perfil": None, "etapa_atual": "boas_vindas",
+                                            "etapas_concluidas": [], "etapas_puladas": [], "concluido_em": None,
+                                            "origem": "app", "criado_em": agora().isoformat()}
+        tabela[usuario_id] = {**atual, **dados, "usuario_id": usuario_id, "atualizado_em": agora().isoformat()}
+
     # revisão dos vínculos antigos (mesma regra do arquivo database/27)
     @staticmethod
     def _precisa_revisao(p: dict) -> bool:
@@ -283,6 +295,8 @@ class MemoriaRepo:
 
     def rpc_org(self, funcao: str, params: dict):
         from data.supabase_repo import ErroBanco
+        if funcao == "org_minhas":          # modo demonstração: ninguém faz parte de instituição
+            return []
         raise ErroBanco("As instituições só funcionam com o banco de dados configurado.")
 
     def historico_acessos(self, paciente_id: str) -> list[dict]:

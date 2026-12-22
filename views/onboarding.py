@@ -5,6 +5,8 @@ Telegram (views/telegram) e aceite de código. O progresso é da CONTA LOGADA (s
 """
 from __future__ import annotations
 
+import logging
+
 import streamlit as st
 
 from core.config import NOMES_FONTE, NOMES_PALETA
@@ -45,14 +47,28 @@ def _uid() -> str:
     return (usuario_atual() or {}).get("id", "")
 
 
+_LOG = logging.getLogger("dosecerta.onboarding")
+FALHA_SALVAR = "Não consegui salvar agora. Confira a internet e tente de novo. O que você já fez está guardado."
+FALHA_LER = "Não consegui carregar esta etapa agora. Confira a internet e tente de novo."
+
+
+def _protegido(funcao):
+    """Ação de botão: se o banco falhar, mostra um aviso simples (nunca o erro técnico) e não avança."""
+    def chamada(*args, **kwargs):
+        try:
+            return funcao(*args, **kwargs)
+        except (ValueError, AcessoNegado) as erro:
+            st.session_state["_aviso_erro"] = str(erro) or "Não foi possível continuar."
+        except Exception:                      # banco fora do ar, rede, etc. (rerun/stop do Streamlit passam)
+            _LOG.exception("onboarding: falha ao salvar")      # fica no registro do servidor, sem dado de saúde
+            st.session_state["_aviso_erro"] = FALHA_SALVAR
+    return chamada
+
+
+@_protegido
 def _fazer(acao, *args) -> None:
     st.session_state.pop("_onb_ok", None)      # o app relê o progresso no próximo clique
-    try:
-        acao(obter_repositorio(), _uid(), *args)
-    except VerificacaoIndisponivel as erro:
-        st.session_state["_aviso_erro"] = str(erro)
-    except (ValueError, AcessoNegado) as erro:
-        st.session_state["_aviso_erro"] = str(erro) or "Não foi possível continuar."
+    acao(obter_repositorio(), _uid(), *args)
 
 
 def _voltar(estado: Estado) -> None:
@@ -66,12 +82,14 @@ def _voltar(estado: Estado) -> None:
         _fazer(servico.voltar, estado)
 
 
+@_protegido
 def _salvar_campo(repo, campo: str, chave: str) -> None:
     valor = st.session_state.get(chave)
     if valor is not None:
         repo.salvar_perfil(**{campo: valor.strip() if isinstance(valor, str) else valor})
 
 
+@_protegido
 def _identificar(repo, estado: Estado, perfil: Perfil) -> None:
     nome = (st.session_state.get("onb_nome") or "").strip()
     if not nome:
@@ -84,11 +102,13 @@ def _identificar(repo, estado: Estado, perfil: Perfil) -> None:
     _fazer(servico.avancar, estado)
 
 
+@_protegido
 def _exemplo(repo, estado: Estado, nome: str) -> None:
     carregar_exemplo(repo, nome)
     _fazer(servico.avancar, estado)
 
 
+@_protegido
 def _concluir_painel(estado: Estado, org_id: str) -> None:
     _concluir(estado, "organizacao")
     organizacao._ir_painel(org_id)          # volta para a conta própria e abre o painel
@@ -248,6 +268,7 @@ def _acompanhados() -> list[dict]:
     return servico.acompanhados(obter_repositorio(), _uid())
 
 
+@_protegido
 def _virar_paciente(repo, estado: Estado, perfil: Perfil) -> None:
     if not perfil.iniciado_em:
         repo.salvar_perfil(iniciado_em=hoje())     # começo do acompanhamento das doses (relatórios contam daqui)
@@ -465,6 +486,15 @@ def render(estado: Estado, repo, perfil: Perfil) -> None:
     if erro := st.session_state.pop("_aviso_erro", None):
         st.error(erro, icon=":material/error:")
     _cabecalho(estado)
+    try:
+        _etapa(estado, repo, perfil)
+    except Exception:                          # leitura falhou (banco fora do ar): aviso simples, sem erro técnico
+        _LOG.exception("onboarding: falha ao carregar a etapa %s", estado.etapa_atual)
+        st.error(FALHA_LER, icon=":material/wifi_off:")
+        st.button("Tentar de novo", type="primary", width="stretch", icon=":material/refresh:", key="onb_tentar")
+
+
+def _etapa(estado: Estado, repo, perfil: Perfil) -> None:
     etapa = estado.etapa_atual
     if etapa == "boas_vindas":
         _boas_vindas(estado)

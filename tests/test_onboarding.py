@@ -476,3 +476,56 @@ class _InstQuebrada:
 def test_lista_de_pacientes_com_banco_fora_nao_aparece_pela_metade():
     with pytest.raises(VerificacaoIndisponivel):
         servico.acompanhados(_InstQuebrada(), "u")
+
+
+# ---------- Fase 5: falhas e integração ----------
+class _ListaQuebrada:
+    def listar_pacientes(self, _):
+        raise ConnectionError("fora do ar")
+
+
+def test_lista_de_acompanhados_com_banco_fora_avisa_sem_erro_tecnico():
+    with pytest.raises(VerificacaoIndisponivel):
+        servico.acompanhados(_ListaQuebrada(), "u")
+
+
+def test_salvar_com_banco_fora_nao_muda_o_estado_guardado(amb):
+    uid = amb.conta("queda")
+    base = amb.repo()
+    e = _percorrer_paciente(base, uid)
+
+    class _SoLeitura:
+        def __getattr__(self, nome):
+            return getattr(base, nome)
+
+        def salvar_onboarding(self, *_):
+            raise ConnectionError("fora do ar")
+
+    with pytest.raises(ConnectionError):
+        servico.avancar(_SoLeitura(), uid, e)
+    assert servico.carregar(amb.repo(), uid, False, False).etapa_atual == "tratamento"
+
+
+def test_onboarding_nao_guarda_dado_de_saude(amb):
+    uid = amb.conta("lgpd")
+    base = amb.repo()
+    e = _percorrer_paciente(base, uid)
+    for _ in range(4):
+        e = servico.avancar(base, uid, e, pulou=True)
+    servico.concluir(base, uid, e)
+    linha = amb.repo().obter_onboarding(uid)
+    assert set(linha) <= {"usuario_id", "perfil", "etapa_atual", "etapas_concluidas", "etapas_puladas",
+                          "concluido_em", "adiado_em", "origem", "criado_em", "atualizado_em"}
+    detalhes = [a.get("detalhes") or {} for a in amb.auditoria(uid) if a["acao"].startswith("onboarding_")]
+    assert detalhes and all(set(d) <= {"perfil", "puladas", "etapa", "de"} for d in detalhes)
+
+
+def test_iniciado_em_so_para_quem_cuida_dos_proprios_remedios(amb):
+    """Familiar e profissional nunca ganham data de início de tratamento (não viram 'paciente sem remédios')."""
+    for perfil in ("familiar", "profissional"):
+        uid = amb.conta(f"ini{perfil}")
+        base = amb.repo()
+        e = servico.avancar(base, uid, servico.carregar(base, uid, False, False))
+        e = servico.escolher_perfil(base, uid, e, perfil)
+        servico.avancar(base, uid, e)
+        assert not amb.repo(uid).obter_perfil().get("iniciado_em")

@@ -5,6 +5,7 @@ Gestão de medicamentos para pacientes crônicos e cuidadores.
 
 - **Instalar numa conta nova ou atualizar:** `docs/PRODUCAO.md` (passo a passo, segredos, ligar o bloqueio, volta atrás).
 - **O que cada arquivo SQL faz:** `docs/BANCO.md`.
+- **Configuração inicial guiada (onboarding):** `docs/ONBOARDING.md`.
 
 ## Estrutura
 

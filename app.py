@@ -113,9 +113,10 @@ def main() -> None:
                                               len(contas) > 1)
             if onb is not None and onb.concluido:
                 st.session_state["_onb_ok"] = usuario["id"]
-    except VerificacaoIndisponivel as erro:
+    except Exception as erro:                             # banco fora do ar: aviso simples, nunca conclui por engano
         aplicar_estilo(perfil)
-        st.error(str(erro), icon=":material/wifi_off:")
+        st.error(str(erro) if isinstance(erro, VerificacaoIndisponivel) else str(VerificacaoIndisponivel()),
+                 icon=":material/wifi_off:")
         st.button("Tentar de novo", type="primary", icon=":material/refresh:", key="tentar_de_novo")
         st.stop()
     if onb is not None and not onb.concluido and not onb.adiado:

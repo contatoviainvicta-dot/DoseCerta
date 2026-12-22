@@ -171,8 +171,16 @@ class SupabaseRepo:
 
     def definir_permissoes(self, paciente_id: str, ator_id: str, papel: str, permissoes: list[str], por: str) -> None:
         (self._t("permissoes_paciente").update({"papel": papel, "permissoes": sorted(permissoes), "personalizado": True,
-                                                "atualizado_em": agora().isoformat(), "atualizado_por": por})
+                                                "atualizado_em": agora().isoformat(), "atualizado_por": por,
+                                                "revisado_em": agora().isoformat(), "revisado_por": por})
          .eq("paciente_id", paciente_id).eq("ator_id", ator_id).eq("status", "ativo").execute())
+
+    # revisão dos vínculos antigos (arquivo database/27)
+    def revisao_vinculos(self, paciente_id: str) -> list[dict]:
+        return self.c.rpc("revisao_vinculos", {"p_paciente": paciente_id}).execute().data or []
+
+    def confirmar_vinculo(self, paciente_id: str, ator_id: str) -> bool:
+        return bool(self.c.rpc("confirmar_vinculo", {"p_paciente": paciente_id, "p_ator": ator_id}).execute().data)
 
     def historico_acessos(self, paciente_id: str) -> list[dict]:
         return self.c.rpc("historico_acessos", {"p_paciente": paciente_id}).execute().data or []

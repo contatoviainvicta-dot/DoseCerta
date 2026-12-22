@@ -164,7 +164,8 @@ class MemoriaRepo:
                                     "concedido_em": agora(), "origem": "convite"})
         for p in self.permissoes:
             if p["paciente_id"] == c["paciente_id"] and p["ator_id"] == cuidador_id and p["status"] == "ativo":
-                p.update(papel=papel, permissoes=sorted(PADRAO[papel]), personalizado=papel != "familiar")
+                p.update(papel=papel, permissoes=sorted(PADRAO[papel]), personalizado=papel != "familiar",
+                         atualizado_por=c["paciente_id"])   # igual ao arquivo 22: o papel veio do convite
         return c["paciente_id"]
 
     def ver_convite(self, codigo_hash: str) -> dict | None:
@@ -207,7 +208,36 @@ class MemoriaRepo:
     def definir_permissoes(self, paciente_id: str, ator_id: str, papel: str, permissoes: list[str], por: str) -> None:
         for p in self.permissoes:
             if p["paciente_id"] == paciente_id and p["ator_id"] == ator_id and p["status"] == "ativo":
-                p.update(papel=papel, permissoes=sorted(permissoes), personalizado=True, atualizado_por=por)
+                p.update(papel=papel, permissoes=sorted(permissoes), personalizado=True, atualizado_por=por,
+                         revisado_em=agora(), revisado_por=por)
+
+    # revisão dos vínculos antigos (mesma regra do arquivo database/27)
+    @staticmethod
+    def _precisa_revisao(p: dict) -> bool:
+        return (p["status"] == "ativo" and not p.get("personalizado") and not p.get("atualizado_por")
+                and not p.get("revisado_em"))
+
+    def revisao_vinculos(self, paciente_id: str) -> list[dict]:
+        saida = []
+        for p in self.permissoes:
+            if p["paciente_id"] == paciente_id and self._precisa_revisao(p):
+                conta = self._resumo_conta(p["ator_id"])
+                fora = sum(1 for a in self.auditoria if a.get("paciente_id") == paciente_id
+                           and a.get("ator_id") == p["ator_id"] and a.get("resultado") == "observado")
+                saida.append({"ator_id": p["ator_id"], "nome": conta["nome"], "email": conta["email"],
+                              "papel": p["papel"], "permissoes": list(p["permissoes"]), "origem": p.get("origem"),
+                              "concedido_em": p.get("concedido_em"), "fora_do_permitido": fora})
+        return saida
+
+    def confirmar_vinculo(self, paciente_id: str, ator_id: str) -> bool:
+        for p in self.permissoes:
+            if p["paciente_id"] == paciente_id and p["ator_id"] == ator_id and p["status"] == "ativo":
+                p.update(revisado_em=agora(), revisado_por=paciente_id, personalizado=True, atualizado_por=paciente_id)
+                self.registrar_auditoria({"ator_id": paciente_id, "paciente_id": paciente_id,
+                                          "acao": "permissoes_confirmadas", "resultado": "permitido",
+                                          "detalhes": {"para": ator_id}})
+                return True
+        return False
 
     # instituições: só com o banco configurado (modo demonstração não tem)
     def acesso_institucional(self, paciente_id: str, ator_id: str) -> list[dict]:

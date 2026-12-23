@@ -69,6 +69,32 @@ def marca(legenda: str = "") -> None:
          f'<div><div class="nm">Dose<span>Certa</span></div>{tg}</div></div>')
 
 
+def nav_marca() -> None:
+    """Logotipo no alto do menu lateral (tablet e computador; escondido no celular)."""
+    html(f'<div class="dc dc-navmarca"><span class="lg">{svg("pilula", 20, 2.4)}</span>'
+         f'<div class="nm">Dose<span>Certa</span></div></div>')
+
+
+def nav_conta(nome: str, detalhe: str) -> None:
+    """De quem são os dados na tela, no pé do menu lateral (só no computador)."""
+    html(f'<div class="dc dc-navconta"><span class="dc-av" aria-hidden="true">{e(iniciais(nome))}</span>'
+         f'<div class="tx"><p class="nm">{e(nome)}</p><p class="dt">{e(detalhe)}</p></div></div>')
+
+
+def nav_selo(aba: str, numero: int, descricao: str) -> None:
+    """Número sobre o ícone de um item da navegação (ex.: remédios para repor). O texto vai também
+    para leitores de tela."""
+    if not aba.isidentifier():
+        return
+    html(f'<style>.st-key-nav_{aba} button::after{{content:"{int(numero)}"}}</style>'
+         f'<span class="dc-sr" role="status">{e(descricao)}</span>')
+
+
+def largura_ampla() -> None:
+    """Tela com colunas: libera a largura maior no computador (o padrão é a largura de leitura)."""
+    html('<span class="dc dc-ampla" hidden></span>')
+
+
 def secao(titulo: str, extra: str = "") -> None:
     """Título de seção dentro de uma tela, com texto auxiliar à direita."""
     html(f'<div class="dc dc-secao"><h2>{e(titulo)}</h2><span>{e(extra)}</span></div>')

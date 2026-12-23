@@ -5,7 +5,7 @@
 :is(.stApp,[role=dialog]) [data-testid="stMarkdownContainer"],.dc,:is(.stApp,[role=dialog]) [data-baseweb]{font-family:var(--dc-font)!important}
 .stApp{-webkit-font-smoothing:antialiased;color:var(--ink);letter-spacing:-.005em}
 [data-testid="stHeader"]{background:transparent;height:0}
-.block-container{max-width:600px!important;padding:0 1rem calc(var(--nav-h) + 3rem)!important}
+.block-container{padding:0 1rem calc(var(--nav-h) + 3rem)!important}
 :is(.stApp,[role=dialog]) h1,:is(.stApp,[role=dialog]) h2,:is(.stApp,[role=dialog]) h3{color:var(--ink);letter-spacing:-.02em}
 :is(.stApp,[role=dialog]) h3{font-size:1.15rem!important;line-height:1.3!important;font-weight:700!important;padding:.1rem 0 .2rem!important}
 :is(.stApp,[role=dialog]) [data-testid="stCaptionContainer"],:is(.stApp,[role=dialog]) [data-testid="stCaptionContainer"] p{color:var(--mu)!important}

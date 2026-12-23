@@ -164,3 +164,42 @@ def test_tema_graficos_usa_tokens():
     assert cfg["range"]["category"] == [cor(n) for n in SERIES]
     assert cfg["axis"]["labelColor"] == cor("muted")
     assert graficos.configuracao(True)["config"]["range"]["category"][0] == cor("teal", True)
+
+
+# ---------- layout e navegação (redesign, etapa 2) ----------
+@pytest.mark.parametrize("contraste_alto", [False, True])
+def test_menu_lateral_legivel(contraste_alto):
+    fundo = cor("deep", contraste_alto)
+    assert contraste(cor("on-deep-muted", contraste_alto), fundo) >= 4.5
+    for f in ("deep-active", "deep-hover"):
+        assert contraste("#FFFFFF", cor(f, contraste_alto)) >= 4.5
+
+
+def test_navegacao_e_um_conteiner_so():
+    app = (RAIZ / "app.py").read_text()
+    assert app.count('key="nav"') == 1
+    assert "st.sidebar" not in app
+    views = "".join(p.read_text() for p in (RAIZ / "views").glob("*.py"))
+    assert "st.sidebar" not in views
+
+
+def test_layout_por_tamanho_de_tela():
+    css = (PASTA_CSS / "layout.css").read_text()
+    assert "@media (min-width:768px)" in css and "@media (min-width:1100px)" in css
+    assert "body::after" not in css          # a moldura de "aparelho" saiu
+    assert "600px" not in css_base()
+
+
+def test_nav_selo(monkeypatch):
+    saida = []
+    monkeypatch.setattr(c, "html", saida.append)
+    c.nav_selo("estoque", 3, "3 precisam de reposição")
+    c.nav_selo('x"}body{', 1, "x")           # nome inválido: nada
+    assert len(saida) == 1 and 'content:"3"' in saida[0] and "3 precisam de reposição" in saida[0]
+
+
+def test_conta_no_menu_escapa(monkeypatch):
+    saida = []
+    monkeypatch.setattr(c, "html", saida.append)
+    c.nav_conta("<b>Ana</b>", "Sua conta")
+    assert "<b>" not in saida[0] and "&lt;b&gt;" in saida[0]

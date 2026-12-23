@@ -92,3 +92,23 @@ Botões do Streamlit só aceitam ícones Material: usamos o par mais próximo (e
 
 Altair (já instalado). `ui.graficos.ativar()` registra o tema; desenhe com `theme=None`.
 Séries em ordem fixa (`SERIES` em `ui/tokens.py`): a cor segue a série, nunca a posição.
+
+## Layout e navegação
+
+A navegação é **um contêiner só** (`st.container(key="nav")`, montado em `app._navegacao`), reposicionado
+pelo CSS de `assets/css/layout.css`. Não usamos o `st.sidebar` do Streamlit: ele tem botão próprio de abrir
+e fechar, que confunde no celular.
+
+| Tela | Largura | Navegação | Conteúdo |
+|---|---|---|---|
+| Celular | até 767 px | barra fixa embaixo, ícone sobre o nome | uma coluna, sem rolagem para o lado |
+| Tablet | 768 a 1099 px | faixa lateral estreita (96 px) em Deep Teal | centralizado ao lado da faixa |
+| Computador | 1100 px ou mais | menu lateral (248 px) em Deep Teal, com logotipo e "de quem são os dados" | centralizado ao lado do menu |
+
+- **Largura do conteúdo:** 760 px (`--dc-content-read`) para telas de leitura. Telas com colunas chamam
+  `largura_ampla()` e passam a usar até 1120 px (`--dc-content-max`).
+- **Itens:** Início · Agenda · Remédios · Dados · Rede. "Remédios" abre a tela de remédios e estoque
+  (a chave interna continua `estoque`, então links antigos funcionam). Quem só acompanha vê Início e Rede.
+- **Selo numérico:** `nav_selo` mostra quantos remédios precisam de reposição sobre o ícone, e repete o texto
+  para leitores de tela.
+- **Sem menu:** entrada, configuração inicial e avisos de erro mostram a barra do logotipo no alto.

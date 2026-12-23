@@ -1,9 +1,14 @@
-/* Moldura do app: barra da marca e navegação. */
+/* Moldura do app: barra da marca e navegação.
+
+   A navegação é UM contêiner só (st.container(key="nav")), reposicionado por tamanho de tela:
+   - celular (até 767 px): barra fixa embaixo, ícone sobre o nome;
+   - tablet (768 a 1099 px): faixa lateral estreita em Deep Teal, ícone sobre o nome;
+   - computador (1100 px ou mais): menu lateral em Deep Teal, ícone ao lado do nome.
+   O menu lateral nativo do Streamlit (st.sidebar) não é usado. */
 /* ---------- navegação inferior ---------- */
-.st-key-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:600px;z-index:99;
+.st-key-nav{position:fixed;bottom:0;left:0;right:0;width:100%;z-index:99;
   background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:saturate(180%) blur(14px);-webkit-backdrop-filter:saturate(180%) blur(14px);
   border-top:var(--bw) solid var(--line);padding:.4rem .4rem calc(.45rem + env(safe-area-inset-bottom));gap:.2rem!important;flex-wrap:nowrap!important}
-@media (min-width:640px){.st-key-nav{bottom:.8rem;border-radius:22px;border:var(--bw) solid var(--line);box-shadow:0 10px 30px rgba(23,43,50,.12);width:calc(100% - 1.6rem)}}
 .st-key-nav [class*="st-key-nav_"]{flex:1 1 0;min-width:0}
 .st-key-nav .stButton{width:100%}
 .st-key-nav button span[data-has-shortcut]{display:flex!important;flex-direction:column!important;align-items:center;gap:.15rem}
@@ -23,26 +28,82 @@
 /* barra da marca no topo de todas as telas */
 .stElementContainer:has(.dc-marca){position:sticky;top:0;z-index:60;margin-top:-.75rem}
 .dc-marca{display:flex;align-items:center;gap:.65rem;margin:0 -1rem .6rem;padding:.8rem 1rem .75rem;box-shadow:0 6px 16px rgba(23,43,50,.05);
-  border-top:4px solid transparent;border-bottom:var(--bw) solid var(--line);
-  background:linear-gradient(var(--card),var(--card)) padding-box,var(--grad) border-box}
+  border-bottom:var(--bw) solid var(--line);background:var(--dc-surface)}
 .dc-marca .lg{flex:none;width:2.25rem;height:2.25rem;border-radius:12px;background:var(--grad);color:var(--dc-on-brand);
   display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(7,91,96,.25)}
 .dc-marca .nm{font-size:1.15rem;font-weight:800;letter-spacing:-.025em;color:var(--ink);line-height:1}
 .dc-marca .nm span{color:var(--ok)}
 .dc-marca .tg{display:block;font-size:.72rem;font-weight:600;color:var(--mu);letter-spacing:.02em;margin-top:.2rem}
-/* tablet e computador: o app vira uma janela fixa na tela; o conteúdo rola por dentro dela.
-   A moldura é uma camada fixa: borda + sombra enorme que pinta o fundo de fora e esconde o que passa
-   por trás. Ela não recebe toques (pointer-events:none). */
-@media (min-width:640px){
-  :root{--fw:min(600px,calc(100vw - 2rem));--fm:1rem}
-  .stApp{background:var(--bg)}
-  body::after{content:"";position:fixed;top:var(--fm);bottom:var(--fm);left:50%;transform:translateX(-50%);width:var(--fw);
-    border:2px solid color-mix(in srgb,var(--p) 28%,var(--line));border-radius:30px;pointer-events:none;z-index:80;
-    box-shadow:0 0 0 100vmax color-mix(in srgb,var(--p) 11%,var(--bg)),0 24px 60px rgba(7,91,96,.18)}
-  .block-container{width:var(--fw);max-width:var(--fw)!important;margin:0 auto;background:var(--bg);
-    padding:var(--fm) 1.25rem calc(var(--nav-h) + var(--fm) + 2rem)!important}
-  .stElementContainer:has(.dc-marca){top:var(--fm)}
-  .dc-marca{margin:0 -1.25rem .7rem;padding:.95rem 1.25rem .85rem;border-radius:28px 28px 0 0;box-shadow:none}
-  .st-key-nav{bottom:var(--fm)!important;width:var(--fw)!important;max-width:none!important;border-radius:0 0 28px 28px!important;
-    border:none!important;border-top:var(--bw) solid var(--line)!important;box-shadow:none!important;padding-bottom:.45rem!important;z-index:79}
+
+/* selo numérico de um item (ui.componentes.nav_selo); sem número, não aparece */
+.st-key-nav .stButton button{position:relative}
+.st-key-nav .stButton button::after{position:absolute;top:.3rem;left:calc(50% + .45rem);min-width:1.15rem;height:1.15rem;padding:0 .3rem;
+  border-radius:var(--dc-r-pill);background:var(--dc-danger-ink);color:var(--dc-on-brand);font-size:.68rem;font-weight:700;line-height:1.15rem;
+  text-align:center;box-shadow:0 0 0 2px var(--dc-surface)}
+.st-key-nav .stElementContainer:has(.dc-sr){position:absolute;width:1px;height:1px;overflow:hidden}
+
+/* ---------- área de conteúdo ---------- */
+/* Largura de leitura confortável; telas já reformuladas pedem a largura ampla (ui.componentes.largura_ampla). */
+.block-container{width:100%;max-width:var(--dc-content-read)!important;margin:0 auto}
+.stApp:has(.dc-ampla) .block-container{max-width:var(--dc-content-max)!important}
+
+/* partes da navegação que só aparecem na lateral */
+.st-key-nav .stElementContainer:has(.dc-navmarca),.st-key-nav .stElementContainer:has(.dc-navconta){display:none}
+
+/* ---------- tablet: faixa lateral ---------- */
+@media (min-width:768px){
+  :root{--dc-pad:var(--dc-s5)}
+  .stApp:has(.st-key-nav) [data-testid="stMain"]{padding-left:var(--dc-rail-w)}
+  .block-container{padding:var(--dc-pad) var(--dc-pad) var(--dc-s6)!important}
+  /* telas sem menu (configuração inicial, avisos): a barra da marca ocupa a largura toda, colada no alto */
+  .stElementContainer:has(.dc-marca){margin-top:calc(-1 * var(--dc-pad) - .75rem)}
+  .dc-marca{margin:0 calc(-1 * var(--dc-pad)) var(--dc-s4);padding:var(--dc-s3) var(--dc-pad);border-radius:0 0 var(--dc-r-card) var(--dc-r-card)}
+  .stApp:has(.st-key-nav) .stElementContainer:has(.dc-marca){display:none}
+
+  .st-key-nav{top:0;bottom:0;left:0;right:auto;width:var(--dc-rail-w)!important;max-width:none;flex-direction:column!important;
+    justify-content:flex-start!important;align-items:stretch!important;gap:var(--dc-s1)!important;
+    background:var(--dc-deep);backdrop-filter:none;-webkit-backdrop-filter:none;border:none;border-right:var(--dc-bw) solid var(--dc-deep);
+    padding:var(--dc-s3) var(--dc-s2) var(--dc-s4)!important;overflow-y:auto;box-shadow:none}
+  .st-key-nav [class*="st-key-nav_"]{flex:none;width:100%}
+  .st-key-nav .stElementContainer:has(.dc-navmarca){display:block;width:100%;flex:none;margin-bottom:var(--dc-s3)}
+  :is(.stApp,[role=dialog]) .st-key-nav .stButton button{color:var(--dc-on-deep-muted)!important;border-radius:var(--dc-r-btn)!important;min-height:4.2rem}
+  :is(.stApp,[role=dialog]) .st-key-nav .stButton button:hover{background:var(--dc-deep-hover)!important;color:var(--dc-on-brand)!important}
+  :is(.stApp,[role=dialog]) .st-key-nav .stButton button[kind=primary]{background:var(--dc-deep-active)!important;color:var(--dc-on-brand)!important;
+    box-shadow:inset 3px 0 0 var(--dc-aqua)!important}
+  .st-key-nav button[kind=primary] [data-testid="stIconMaterial"]{background:transparent;padding:0}
+  .st-key-nav .stButton button::after{box-shadow:0 0 0 2px var(--dc-deep)}
+  .st-key-nav button p{font-size:.72rem!important}
+  .st-key-nav button:focus-visible{outline:2px solid var(--dc-on-brand)!important;outline-offset:2px}
+
+  .dc-navmarca{display:flex;align-items:center;justify-content:center;padding:var(--dc-s2) 0}
+  .dc-navmarca .lg{width:2.5rem;height:2.5rem;border-radius:var(--dc-r-btn);background:var(--dc-on-brand);color:var(--dc-deep);
+    display:flex;align-items:center;justify-content:center}
+  .dc-navmarca .nm{display:none}
+}
+
+/* ---------- computador: menu lateral ---------- */
+@media (min-width:1100px){
+  :root{--dc-pad:var(--dc-s6)}
+  .stApp:has(.st-key-nav) [data-testid="stMain"]{padding-left:var(--dc-sidebar-w)}
+  .st-key-nav{width:var(--dc-sidebar-w)!important;padding:var(--dc-s4) var(--dc-s3)!important}
+  .st-key-nav button span[data-has-shortcut]{flex-direction:row!important;justify-content:flex-start;gap:var(--dc-s3)!important}
+  :is(.stApp,[role=dialog]) .st-key-nav .stButton button{min-height:3rem;flex-direction:row;align-items:center;justify-content:flex-start;
+    padding:0 var(--dc-s3)!important}
+  .st-key-nav .stButton button::after{position:static;margin-left:auto;box-shadow:none}
+  :is(.stApp,[role=dialog]) .st-key-nav .stButton button>div{justify-content:flex-start;width:100%}
+  .st-key-nav button p{font-size:var(--dc-fs-body)!important;font-weight:var(--dc-fw-semi)!important}
+  :is(.stApp,[role=dialog]) .st-key-nav button[kind=primary] p{font-weight:var(--dc-fw-bold)!important}
+  .st-key-nav [data-testid="stIconMaterial"]{font-size:1.35rem}
+
+  .dc-navmarca{justify-content:flex-start;gap:var(--dc-s3);padding:var(--dc-s2) var(--dc-s2) var(--dc-s3)}
+  .dc-navmarca .nm{display:block;font-size:1.2rem;font-weight:800;letter-spacing:-.025em;color:var(--dc-on-brand);line-height:1}
+  .dc-navmarca .nm span{color:var(--dc-hero-bar)}
+
+  .st-key-nav .stElementContainer:has(.dc-navconta){display:block;width:100%;flex:none;margin-top:auto}
+  .dc-navconta{display:flex;align-items:center;gap:var(--dc-s3);padding:var(--dc-s3) var(--dc-s2) 0;border-top:1px solid var(--dc-deep-hover)}
+  .dc-navconta .dc-av{width:2.4rem;height:2.4rem;font-size:.85rem;background:var(--dc-deep-active);color:var(--dc-on-brand);box-shadow:none}
+  .dc-navconta .tx{min-width:0}
+  .dc-navconta .nm{margin:0;font-size:var(--dc-fs-small);font-weight:var(--dc-fw-semi);color:var(--dc-on-brand);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dc-navconta .dt{margin:0;font-size:.7rem;color:var(--dc-on-deep-muted)}
 }

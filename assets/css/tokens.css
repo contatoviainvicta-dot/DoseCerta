@@ -22,6 +22,9 @@
   --dc-ink:#172B30;           /* principal */
   --dc-muted:#5B6E74;         /* secundário (5:1 sobre o fundo; o #64777D pedido ficava em 4,4) */
   --dc-on-brand:#FFFFFF;
+  --dc-on-deep-muted:#C9E3E2; /* nome dos itens do menu lateral (5,8:1 sobre o Deep Teal) */
+  --dc-deep-hover:#1A6A6E;    /* item do menu ao passar o mouse */
+  --dc-deep-active:#2A7276;   /* item do menu aberto (texto branco 5,4:1) */
   --dc-hero-bar:#8FE0BE;      /* barra de progresso sobre o fundo escuro do topo */
 
   /* semânticas: cor pura (ícone/borda), fundo suave e tom de texto */
@@ -52,7 +55,9 @@
   --dc-hero:linear-gradient(120deg,#075B60 0%,#0B7377 100%);   /* texto branco: 5,6:1 no ponto mais claro */
 
   /* layout */
-  --dc-nav-h:4.6rem; --dc-sidebar-w:248px; --dc-content-max:1120px;
+  --dc-nav-h:4.6rem; --dc-rail-w:96px; --dc-sidebar-w:248px;
+  --dc-content-read:760px;    /* telas de leitura (uma coluna) */
+  --dc-content-max:1120px;    /* telas com colunas (painel, central, relatórios) */
 
   /* nomes antigos (DoseCerta 2.0), mantidos para as telas que ainda não foram reformuladas */
   --p:var(--dc-teal-ink); --ps:var(--dc-soft); --ok:var(--dc-success-ink); --oks:var(--dc-success-soft);

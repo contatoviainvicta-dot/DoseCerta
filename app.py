@@ -9,7 +9,7 @@ from data import obter_repositorio, obter_repositorio_paciente  # noqa: E402
 from services.autorizador import AcessoNegado  # noqa: E402
 from services.contexto import VerificacaoIndisponivel, montar  # noqa: E402
 from services.estoque import precisam_reposicao  # noqa: E402
-from ui.componentes import marca  # noqa: E402
+from ui.componentes import marca, nav_conta, nav_marca, nav_selo  # noqa: E402
 from ui.estilo import aplicar_estilo  # noqa: E402
 from ui.sessao import escolher_conta, sincronizar, trocar_conta  # noqa: E402
 from views.compartilhar import aceitar_codigo, cartao_convite  # noqa: E402
@@ -22,7 +22,7 @@ from core.onboarding import ESTADO_CONCLUIDO  # noqa: E402
 ABAS = {
     "hoje": ("Início", ":material/home:", hoje.render),
     "calendario": ("Agenda", ":material/calendar_month:", calendario.render),
-    "estoque": ("Estoque", ":material/inventory_2:", estoque.render),
+    "estoque": ("Remédios", ":material/medication:", estoque.render),   # remédios e estoque
     "relatorios": ("Dados", ":material/monitoring:", relatorios.render),
     "rede": ("Rede", ":material/diversity_3:", rede.render),
 }
@@ -43,6 +43,23 @@ def _seletor_conta(contas: list[dict], ativa: dict) -> None:
         st.button("Central", icon=":material/dashboard:", key="ir_central", help="Central de cuidados: todos que "
                   "você acompanha", type="primary" if st.session_state.get("aba") == "central" else "secondary",
                   on_click=ir_para, args=("central",))
+
+
+def _navegacao(chaves: list[str], aba: str, ativa: dict, perfil: Perfil, repor: int) -> None:
+    """Navegação principal. Um contêiner só: barra embaixo no celular, menu lateral no tablet e no computador
+    (assets/css/layout.css). O logotipo e a conta em uso só aparecem na lateral."""
+    with st.container(key="nav", horizontal=True):
+        nav_marca()
+        for chave in chaves:
+            titulo, icone, _ = ABAS[chave]
+            st.button(titulo, icon=icone, key=f"nav_{chave}", type="primary" if chave == aba else "secondary",
+                      on_click=ir_para, args=(chave,))
+        if repor:                                        # selo com quantos remédios precisam de reposição
+            nav_selo("estoque", int(repor), f"{int(repor)} precisam de reposição")
+        if ativa.get("propria"):
+            nav_conta(perfil.nome or "Minha conta", "Sua conta")
+        else:
+            nav_conta(ativa.get("nome") or "Pessoa acompanhada", "Pessoa que você acompanha")
 
 
 def _avisar_negado(mensagem: str) -> None:
@@ -176,18 +193,10 @@ def main() -> None:
             n = len(precisam_reposicao([Medicamento.de_dict(m) for m in repo.listar_medicamentos()]))
         except AcessoNegado:
             n = 0
-        with st.container(key="nav", horizontal=True):
-            for chave, (titulo, icone, _) in ABAS.items():
-                rotulo = f"{titulo} ({n})" if chave == "estoque" and n else titulo
-                st.button(rotulo, icon=icone, key=f"nav_{chave}", type="primary" if chave == aba else "secondary",
-                          on_click=ir_para, args=(chave,))
+        _navegacao(list(ABAS), aba, ativa, perfil, n)
         vigia(repo)
     elif sem_tratamento:                                 # quem só acompanha: Início e Rede (instituições, convites)
-        with st.container(key="nav", horizontal=True):
-            for chave in ("hoje", "rede"):
-                titulo, icone, _ = ABAS[chave]
-                st.button(titulo, icon=icone, key=f"nav_{chave}", type="primary" if chave == aba else "secondary",
-                          on_click=ir_para, args=(chave,))
+        _navegacao(["hoje", "rede"], aba, ativa, perfil, 0)
 
 
 main()

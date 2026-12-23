@@ -8,6 +8,7 @@
   --dc-danger:#A31A1A; --dc-danger-soft:#F9D4D4; --dc-danger-ink:#7E1212;
   --dc-info:#003F8A; --dc-info-soft:#DCE8F5; --dc-info-ink:#00356B;
   --dc-neutral-soft:#EDEDED;
+  --dc-on-deep-muted:#FFFFFF; --dc-deep-hover:#0B4F55; --dc-deep-active:#00666E;
   --dc-bw:2px; --dc-shadow-1:none; --dc-shadow-2:none; --dc-hero:#00474D;
   --dc-focus:0 0 0 3px #A86A00;
 }

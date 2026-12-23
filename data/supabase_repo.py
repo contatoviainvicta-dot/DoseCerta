@@ -135,13 +135,13 @@ class SupabaseRepo:
 
     def ver_convite(self, codigo_hash: str) -> dict | None:
         """Devolve paciente_id, nome, valido (sem gastar o código)."""
-        r = (self._t("convites").select("paciente_id,expira_em,usado_em").eq("codigo_hash", codigo_hash)
+        r = (self._t("convites").select("*").eq("codigo_hash", codigo_hash)
              .limit(1).execute())
         if not r.data:
             return None
         c = r.data[0]
         p = self._t("perfis").select("nome").eq("usuario_id", c["paciente_id"]).limit(1).execute()
-        valido = not c["usado_em"] and para_datetime(c["expira_em"]) > agora()
+        valido = not c["usado_em"] and not c.get("cancelado_em") and para_datetime(c["expira_em"]) > agora()
         return {"paciente_id": str(c["paciente_id"]), "nome": (p.data[0]["nome"] if p.data else "") or "",
                 "valido": valido}
 

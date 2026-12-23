@@ -172,7 +172,9 @@ def main() -> None:
     if perfil.iniciado_em:
         try:
             n = len(precisam_reposicao([Medicamento.de_dict(m) for m in repo.listar_medicamentos()]))
-        except AcessoNegado:
+        except AcessoNegado:                             # só o número na aba: não deixa aviso para a próxima tela
+            st.session_state.pop("_aviso_erro", None)
+            st.session_state.pop("_negado", None)
             n = 0
         with st.container(key="nav", horizontal=True):
             for chave, (titulo, icone, _) in ABAS.items():

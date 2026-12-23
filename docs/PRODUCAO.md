@@ -41,7 +41,7 @@ Para quem já tem o DoseCerta no ar e recebe um pacote novo.
 1. **Faça uma cópia de segurança.** Supabase › Database › Backups. No plano gratuito, use Table Editor › Export.
 2. **Supabase › SQL Editor:** rode os arquivos SQL **novos** do pacote, em ordem de número.
    - Rode o SQL **antes** de enviar o código: o código novo conta com as funções novas.
-   - Se não lembrar quais já rodou, rode todos de 01 a 31. É seguro.
+   - Se não lembrar quais já rodou, rode todos de 01 a 31, **pulando o 25** (ele fica para o passo 5). É seguro.
 3. **GitHub:** envie os arquivos do pacote, **cada um na sua pasta**.
    - **Cuidado com nomes iguais em pastas diferentes:** `compartilhar.py`, `registros.py` e `auditoria.py` existem na `services` e na `views`.
    - **Cuidado com nomes parecidos:** `organizacoes.py` fica na `services`, e `organizacao.py` na `views`.

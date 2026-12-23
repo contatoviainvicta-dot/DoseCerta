@@ -118,8 +118,12 @@ def test_rpc_org_so_chama_funcoes_de_instituicao(amb):
 
 
 def test_nenhum_segredo_no_repositorio():
-    arquivos = subprocess.run(["git", "ls-files"], cwd=RAIZ, capture_output=True, text=True).stdout.split()
-    assert arquivos, "repositório git não encontrado"
+    arquivos = subprocess.run(["git", "ls-files", "-z"], cwd=RAIZ, capture_output=True, text=True).stdout.split("\0")
+    arquivos = [a for a in arquivos if a and (RAIZ / a).is_file()]
+    if not arquivos:                                   # pasta baixada em ZIP (sem git): confere tudo, menos o segredo local
+        arquivos = [str(p.relative_to(RAIZ)) for p in RAIZ.rglob("*")
+                    if p.is_file() and p.name != "secrets.toml" and "__pycache__" not in p.parts]
+    assert arquivos
     assert not any(a.endswith("secrets.toml") for a in arquivos)
     jwt = re.compile(r"eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.")        # chaves do Supabase
     token_tg = re.compile(r"\b\d{8,10}:[A-Za-z0-9_-]{35}\b")                 # token do robô do Telegram

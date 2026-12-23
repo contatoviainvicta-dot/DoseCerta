@@ -5,6 +5,8 @@ dados de um paciente passa por `RepoProtegido`, que:
 
 * nega por padrão: uma operação sem regra nesta lista é sempre bloqueada;
 * reconfere o vínculo no banco antes de cada gravação (acesso revogado vale na hora);
+* reconfere também as leituras quando a última conferência tem mais de VALIDADE_LEITURA_S
+  (tela parada, com a verificação automática de cada minuto);
 * registra na auditoria as tentativas negadas, sem guardar dado clínico.
 
 Modo "observar" (padrão da Fase 1): a falta de uma permissão específica só é
@@ -12,6 +14,8 @@ registrada, sem bloquear. Falta de vínculo e operações exclusivas do paciente
 são bloqueadas em qualquer modo.
 """
 from __future__ import annotations
+
+from time import monotonic
 
 # ---------- permissões ----------
 VISUALIZAR_MEDICAMENTOS = "visualizar_medicamentos"
@@ -184,6 +188,7 @@ class AcessoNegado(Exception):
     """Operação bloqueada pelo autorizador. A mensagem pode ser mostrada à pessoa."""
 
 
+VALIDADE_LEITURA_S = 30   # por quanto tempo uma leitura confia na última conferência do vínculo
 SEM_VINCULO = "Seu acesso a esta conta foi removido ou não está mais ativo."
 
 
@@ -210,6 +215,7 @@ class RepoProtegido:
         d["_motivo"] = indisponivel or SEM_VINCULO
         d["_bloquear"] = modo == "bloquear"
         d["_registrados"] = set()
+        d["_conferido_em"] = monotonic()
 
     # leitura de atributos simples (uid, autor) continua possível
     @property
@@ -223,6 +229,11 @@ class RepoProtegido:
     @property
     def contexto(self):
         return self._ctx
+
+    @property
+    def vinculo_ativo(self) -> bool:
+        """False depois que o banco respondeu que o vínculo não existe mais."""
+        return not self._sem_vinculo
 
     def exigir(self, permissao: str, acao: str) -> None:
         """Confere uma permissão antes de uma ação que não é uma operação do repositório (ex.: exportar PDF)."""
@@ -274,13 +285,16 @@ class RepoProtegido:
         if self._sem_vinculo:
             self._negar(nome, None, self._motivo, duro=True)
         ctx = self._ctx
-        if escrita and not ctx.titular:                        # reconfere no banco antes de gravar
+        vencido = monotonic() - self._conferido_em > VALIDADE_LEITURA_S
+        if (escrita or vencido) and not ctx.titular:           # reconfere no banco antes de seguir
             try:
                 ctx = montar(self._base, ctx.ator_id, ctx.paciente_id)
-            except AcessoNegado as erro:                       # não deu para conferir: não grava
+            except AcessoNegado as erro:                       # não deu para conferir: não segue
                 self._negar(nome, None, str(erro), duro=True)
             if ctx is None or ctx.paciente_id != self._ctx.paciente_id:
+                self.__dict__["_sem_vinculo"], self.__dict__["_motivo"] = True, SEM_VINCULO
                 self._negar(nome, None, SEM_VINCULO, duro=True)
+            self.__dict__["_ctx"], self.__dict__["_conferido_em"] = ctx, monotonic()
         if ctx.titular:
             return
         if aceitas == TITULAR:

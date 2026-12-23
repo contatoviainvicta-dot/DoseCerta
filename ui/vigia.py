@@ -10,6 +10,7 @@ from core.modelos import Medicamento, Perfil
 from core.tempo import agora, hoje, minutos
 from services.agenda import carregar_recusas, doses_do_dia, mapa_tomadas
 from services.alertas import som_alarme
+from services.autorizador import AcessoNegado
 
 
 def _copos_hoje(repo, dia) -> int:
@@ -21,6 +22,17 @@ def _copos_hoje(repo, dia) -> int:
 
 @st.fragment(run_every=60)
 def vigia(repo) -> None:
+    try:
+        _verificar(repo)
+    except AcessoNegado:
+        if not repo.vinculo_ativo:      # acesso retirado com a tela aberta: recarrega e sai da conta
+            st.rerun()
+        # sem permissão para ver doses (ou sem internet agora): só não há lembrete, sem erro na tela
+        st.session_state.pop("_aviso_erro", None)
+        st.session_state.pop("_negado", None)
+
+
+def _verificar(repo) -> None:
     perfil = Perfil.de_dict(repo.obter_perfil())
     if not perfil.iniciado_em:
         return

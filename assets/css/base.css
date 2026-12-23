@@ -1,0 +1,49 @@
+/* Base: fonte, fundo, textos, botões e campos (componentes nativos do Streamlit). */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+.stApp{background:var(--bg)}
+.stApp,:is(.stApp,[role=dialog]) p,:is(.stApp,[role=dialog]) li,:is(.stApp,[role=dialog]) label,:is(.stApp,[role=dialog]) input,:is(.stApp,[role=dialog]) textarea,:is(.stApp,[role=dialog]) h1,:is(.stApp,[role=dialog]) h2,:is(.stApp,[role=dialog]) h3,:is(.stApp,[role=dialog]) h4,:is(.stApp,[role=dialog]) button p,
+:is(.stApp,[role=dialog]) [data-testid="stMarkdownContainer"],.dc,:is(.stApp,[role=dialog]) [data-baseweb]{font-family:var(--dc-font)!important}
+.stApp{-webkit-font-smoothing:antialiased;color:var(--ink);letter-spacing:-.005em}
+[data-testid="stHeader"]{background:transparent;height:0}
+.block-container{max-width:600px!important;padding:0 1rem calc(var(--nav-h) + 3rem)!important}
+:is(.stApp,[role=dialog]) h1,:is(.stApp,[role=dialog]) h2,:is(.stApp,[role=dialog]) h3{color:var(--ink);letter-spacing:-.02em}
+:is(.stApp,[role=dialog]) h3{font-size:1.15rem!important;line-height:1.3!important;font-weight:700!important;padding:.1rem 0 .2rem!important}
+:is(.stApp,[role=dialog]) [data-testid="stCaptionContainer"],:is(.stApp,[role=dialog]) [data-testid="stCaptionContainer"] p{color:var(--mu)!important}
+:is(.stApp,[role=dialog]) a{color:var(--p)}
+:is(.stApp,[role=dialog]) [data-testid="stVerticalBlock"]{gap:.75rem}
+/* espaçamento único: o Streamlit puxa cada bloco de texto 1rem para cima (contando com a margem do último
+   parágrafo); aqui o espaço entre dois elementos vem só do "gap" acima, sem nada encavalar */
+:is(.stApp,[role=dialog]) :is([data-testid="stMarkdownContainer"],[data-testid="stCaptionContainer"]){margin-bottom:0!important}
+:is(.stApp,[role=dialog]) :is([data-testid="stMarkdownContainer"],[data-testid="stCaptionContainer"])>:last-child{margin-bottom:0!important}
+
+/* ---------- botões ---------- */
+.stButton button,.stLinkButton a,.stDownloadButton button,.stFormSubmitButton button,.stPopover button{
+  min-height:3.1rem;border-radius:var(--dc-r-btn);font-weight:600;transition:background .15s,box-shadow .15s,transform .05s}
+.stButton button:active,.stDownloadButton button:active,.stLinkButton a:active{transform:scale(.985)}
+.stButton button p,.stLinkButton a p,.stDownloadButton button p,.stFormSubmitButton button p,.stPopover button p{font-size:1rem;font-weight:600}
+.stButton button[kind=primary],.stDownloadButton button[kind=primary],.stFormSubmitButton button[kind=primary],.stLinkButton a[kind=primary]{
+  background:var(--p)!important;border-color:var(--p)!important;color:var(--dc-on-brand)!important;box-shadow:0 2px 8px rgba(7,91,96,.22)}
+.stButton button[kind=secondary],.stLinkButton a[kind=secondary],.stFormSubmitButton button[kind=secondary],.stDownloadButton button[kind=secondary],.stPopover button{
+  background:var(--card);border:var(--bw) solid var(--line);color:var(--p);box-shadow:0 1px 2px rgba(23,43,50,.04)}
+.stButton button[kind=secondary]:hover,.stPopover button:hover{border-color:var(--p);background:var(--ps)}
+.stButton button[kind=tertiary]{color:var(--p);min-height:2.75rem}
+.stButton button[kind=tertiary] p{font-weight:600}
+:is(.stApp,[role=dialog]) [class*="st-key-perigo"] button[kind]{border-color:var(--bad)!important;color:var(--bad)!important}
+:is(.stApp,[role=dialog]) button .stMarkdownEllipsis p,:is(.stApp,[role=dialog]) a .stMarkdownEllipsis p{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.2}
+.stButton button:focus-visible,.stLinkButton a:focus-visible,.stDownloadButton button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+
+/* seletores, interruptores e campos */
+:is(.stApp,[role=dialog]) [data-testid="stButtonGroup"] button{min-height:2.9rem}
+:is(.stApp,[role=dialog]) [data-testid="stButtonGroup"] button p{font-size:.95rem!important;font-weight:600}
+:is(.stApp,[role=dialog]) [data-testid="stButtonGroup"] button[aria-checked="true"],:is(.stApp,[role=dialog]) [data-testid="stButtonGroup"] button[kind$="Active"]{background:var(--p)!important;border-color:var(--p)!important;color:var(--dc-on-brand)!important}
+:is(.stApp,[role=dialog]) .stCheckbox label p,:is(.stApp,[role=dialog]) [data-testid="stWidgetLabel"] p{font-size:.98rem!important;font-weight:600!important;color:var(--ink)}
+:is(.stApp,[role=dialog]) .stCheckbox label > div:first-of-type{transform:scale(1.35);transform-origin:left center;margin-right:1rem}
+.stTextInput input,.stNumberInput input,.stTimeInput input,.stDateInput input,.stTextArea textarea,.stSelectbox div[data-baseweb=select]>div,.stMultiSelect div[data-baseweb=select]>div{
+  min-height:3.1rem;font-size:1rem;border-radius:var(--dc-r-field)!important;background:var(--card)!important}
+:is(.stApp,[role=dialog]) [data-baseweb=input],:is(.stApp,[role=dialog]) [data-baseweb=textarea],:is(.stApp,[role=dialog]) [data-baseweb=select]>div{border-radius:var(--dc-r-field)!important;border-color:var(--line)!important}
+:is(.stApp,[role=dialog]) [data-baseweb=input]:focus-within,:is(.stApp,[role=dialog]) [data-baseweb=select]>div:focus-within{border-color:var(--p)!important;box-shadow:var(--dc-focus)}
+:is(.stApp,[role=dialog]) [data-testid="stExpander"] details{border:var(--bw) solid var(--line)!important;border-radius:var(--dc-r-card)!important;background:var(--card)}
+:is(.stApp,[role=dialog]) [data-testid="stExpander"] summary p{font-weight:600}
+:is(.stApp,[role=dialog]) [data-testid="stAlert"]>div{border-radius:var(--dc-r-card)}
+[data-testid="stDialog"] [role=dialog]{border-radius:18px!important}
+[data-testid="stDialog"] h2{font-size:1.3rem!important;font-weight:700!important}

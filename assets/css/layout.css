@@ -1,0 +1,48 @@
+/* Moldura do app: barra da marca e navegação. */
+/* ---------- navegação inferior ---------- */
+.st-key-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:600px;z-index:99;
+  background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:saturate(180%) blur(14px);-webkit-backdrop-filter:saturate(180%) blur(14px);
+  border-top:var(--bw) solid var(--line);padding:.4rem .4rem calc(.45rem + env(safe-area-inset-bottom));gap:.2rem!important;flex-wrap:nowrap!important}
+@media (min-width:640px){.st-key-nav{bottom:.8rem;border-radius:22px;border:var(--bw) solid var(--line);box-shadow:0 10px 30px rgba(23,43,50,.12);width:calc(100% - 1.6rem)}}
+.st-key-nav [class*="st-key-nav_"]{flex:1 1 0;min-width:0}
+.st-key-nav .stButton{width:100%}
+.st-key-nav button span[data-has-shortcut]{display:flex!important;flex-direction:column!important;align-items:center;gap:.15rem}
+.st-key-nav .stMarkdownEllipsis p{white-space:nowrap}
+:is(.stApp,[role=dialog]) .st-key-nav .stButton button{width:100%;min-height:var(--nav-h);border:none!important;background:transparent!important;color:var(--mu)!important;
+  flex-direction:column;gap:0;padding:.3rem .1rem;box-shadow:none!important;border-radius:16px!important}
+.st-key-nav button p{font-size:12px!important;font-weight:600!important;white-space:nowrap!important;letter-spacing:-.1px}
+.st-key-nav button div,.st-key-nav button span{white-space:nowrap!important;max-width:none!important}
+:is(.stApp,[role=dialog]) .st-key-nav .stButton button[kind=primary]{color:var(--p)!important;background:transparent!important}
+:is(.stApp,[role=dialog]) .st-key-nav button[kind=primary] p{font-weight:800!important}
+.st-key-nav button[kind=primary] [data-testid="stIconMaterial"]{background:var(--ps);border-radius:999px;padding:.1rem .9rem}
+.st-key-nav [data-testid="stIconMaterial"]{font-size:1.55rem}
+
+
+
+/* ---------- moldura do app ---------- */
+/* barra da marca no topo de todas as telas */
+.stElementContainer:has(.dc-marca){position:sticky;top:0;z-index:60;margin-top:-.75rem}
+.dc-marca{display:flex;align-items:center;gap:.65rem;margin:0 -1rem .6rem;padding:.8rem 1rem .75rem;box-shadow:0 6px 16px rgba(23,43,50,.05);
+  border-top:4px solid transparent;border-bottom:var(--bw) solid var(--line);
+  background:linear-gradient(var(--card),var(--card)) padding-box,var(--grad) border-box}
+.dc-marca .lg{flex:none;width:2.25rem;height:2.25rem;border-radius:12px;background:var(--grad);color:var(--dc-on-brand);
+  display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(7,91,96,.25)}
+.dc-marca .nm{font-size:1.15rem;font-weight:800;letter-spacing:-.025em;color:var(--ink);line-height:1}
+.dc-marca .nm span{color:var(--ok)}
+.dc-marca .tg{display:block;font-size:.72rem;font-weight:600;color:var(--mu);letter-spacing:.02em;margin-top:.2rem}
+/* tablet e computador: o app vira uma janela fixa na tela; o conteúdo rola por dentro dela.
+   A moldura é uma camada fixa: borda + sombra enorme que pinta o fundo de fora e esconde o que passa
+   por trás. Ela não recebe toques (pointer-events:none). */
+@media (min-width:640px){
+  :root{--fw:min(600px,calc(100vw - 2rem));--fm:1rem}
+  .stApp{background:var(--bg)}
+  body::after{content:"";position:fixed;top:var(--fm);bottom:var(--fm);left:50%;transform:translateX(-50%);width:var(--fw);
+    border:2px solid color-mix(in srgb,var(--p) 28%,var(--line));border-radius:30px;pointer-events:none;z-index:80;
+    box-shadow:0 0 0 100vmax color-mix(in srgb,var(--p) 11%,var(--bg)),0 24px 60px rgba(7,91,96,.18)}
+  .block-container{width:var(--fw);max-width:var(--fw)!important;margin:0 auto;background:var(--bg);
+    padding:var(--fm) 1.25rem calc(var(--nav-h) + var(--fm) + 2rem)!important}
+  .stElementContainer:has(.dc-marca){top:var(--fm)}
+  .dc-marca{margin:0 -1.25rem .7rem;padding:.95rem 1.25rem .85rem;border-radius:28px 28px 0 0;box-shadow:none}
+  .st-key-nav{bottom:var(--fm)!important;width:var(--fw)!important;max-width:none!important;border-radius:0 0 28px 28px!important;
+    border:none!important;border-top:var(--bw) solid var(--line)!important;box-shadow:none!important;padding-bottom:.45rem!important;z-index:79}
+}

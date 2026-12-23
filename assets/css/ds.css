@@ -1,0 +1,126 @@
+/* Componentes do Design System (ui/componentes.py). Usam só tokens (tokens.css).
+   Cada estado tem ícone + texto: a cor nunca é a única informação. */
+
+/* ---------- utilitários ---------- */
+.dc-i{display:inline-flex;flex:none;line-height:0}
+.dc-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- page_header ---------- */
+.dc-ph{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--dc-s3);padding:var(--dc-s1) 0 var(--dc-s2)}
+.dc-ph .eb{margin:0!important;font-size:var(--dc-fs-small);font-weight:var(--dc-fw-semi);letter-spacing:.06em;text-transform:uppercase;color:var(--dc-muted)}
+:is(.stApp,[role=dialog]) .dc-ph h1{font-size:var(--dc-fs-display)!important;font-weight:var(--dc-fw-bold)!important;line-height:1.15!important;
+  letter-spacing:-.025em;color:var(--dc-ink);margin:.1rem 0 0!important;padding:0!important}
+:is(.stApp,[role=dialog]) .dc-ph .sub{margin:.3rem 0 0!important;font-size:var(--dc-fs-body);color:var(--dc-muted);line-height:1.45}
+.dc-ph .act{flex:none;display:flex;gap:var(--dc-s2);align-items:center}
+
+/* ---------- section_header ---------- */
+.dc-sh{display:flex;align-items:center;justify-content:space-between;gap:var(--dc-s3);margin:var(--dc-s3) 0 0}
+.dc-sh .tt{display:flex;align-items:center;gap:var(--dc-s2);min-width:0}
+.dc-sh .tt .dc-i{color:var(--dc-teal)}
+:is(.stApp,[role=dialog]) .dc-sh h2{font-size:var(--dc-fs-h2)!important;font-weight:var(--dc-fw-semi)!important;line-height:1.3!important;
+  color:var(--dc-ink);margin:0!important;padding:0!important;letter-spacing:-.015em}
+.dc-sh .aux{font-size:var(--dc-fs-small);color:var(--dc-muted);font-weight:var(--dc-fw-medium);white-space:nowrap}
+
+/* ---------- status_badge ---------- */
+.dc-status{display:inline-flex;align-items:center;gap:.3rem;padding:.2rem .6rem;border-radius:var(--dc-r-pill);
+  font-size:var(--dc-fs-small);font-weight:var(--dc-fw-semi);line-height:1.2;white-space:nowrap;
+  background:var(--dc-soft);color:var(--dc-teal-ink)}
+.dc-status.ok{background:var(--dc-success-soft);color:var(--dc-success-ink)}
+.dc-status.wa{background:var(--dc-warning-soft);color:var(--dc-warning-ink)}
+.dc-status.bad{background:var(--dc-danger-soft);color:var(--dc-danger-ink)}
+.dc-status.info{background:var(--dc-info-soft);color:var(--dc-info-ink)}
+.dc-status.mu{background:var(--dc-neutral-soft);color:var(--dc-muted)}
+
+/* ---------- ícone em quadrado (cartões) ---------- */
+.dc-tile-ico{width:2.6rem;height:2.6rem;border-radius:var(--dc-r-btn);flex:none;display:flex;align-items:center;justify-content:center;
+  background:var(--dc-soft);color:var(--dc-teal)}
+.dc-tile-ico.ok{background:var(--dc-success-soft);color:var(--dc-success)}
+.dc-tile-ico.wa{background:var(--dc-warning-soft);color:var(--dc-warning)}
+.dc-tile-ico.bad{background:var(--dc-danger-soft);color:var(--dc-danger)}
+.dc-tile-ico.info{background:var(--dc-info-soft);color:var(--dc-info)}
+.dc-tile-ico.mu{background:var(--dc-neutral-soft);color:var(--dc-muted)}
+
+/* ---------- cartão base (HTML) ---------- */
+.dc-c{background:var(--dc-surface);border:var(--dc-bw) solid var(--dc-line);border-radius:var(--dc-r-card);box-shadow:var(--dc-shadow-1);
+  padding:var(--dc-s4)}
+
+/* ---------- metric_card ---------- */
+/* a grade se ajusta à largura disponível: 4 lado a lado no computador, 2 no celular */
+.dc-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:var(--dc-s3)}
+.dc-metric{display:flex;gap:var(--dc-s3);align-items:flex-start;min-width:0;hyphens:none}
+.dc-metric .tx{min-width:0;flex:1 1 auto}
+:is(.stApp,[role=dialog]) .dc-metric .lb{margin:0!important;font-size:var(--dc-fs-small);color:var(--dc-muted);font-weight:var(--dc-fw-medium);line-height:1.3}
+:is(.stApp,[role=dialog]) .dc-metric .vl{margin:.15rem 0 0!important;font-size:1.6rem;font-weight:var(--dc-fw-bold);line-height:1.1;color:var(--dc-ink);letter-spacing:-.02em}
+.dc-metric.ok .vl{color:var(--dc-success-ink)}.dc-metric.wa .vl{color:var(--dc-warning-ink)}.dc-metric.bad .vl{color:var(--dc-danger-ink)}
+:is(.stApp,[role=dialog]) .dc-metric .ht{margin:.2rem 0 0!important;font-size:var(--dc-fs-small);color:var(--dc-muted)}
+.dc-metric .pg{display:flex;align-items:center;gap:var(--dc-s2);margin-top:.45rem}
+.dc-metric .pg .dc-bar{flex:1 1 auto;height:6px;background:var(--dc-soft)}
+.dc-metric .pg .dc-bar>i{background:var(--dc-aqua)!important}
+.dc-metric .pg span{font-size:var(--dc-fs-small);font-weight:var(--dc-fw-semi);color:var(--dc-teal-ink)}
+
+/* ---------- alert_card ---------- */
+.dc-alertc{display:flex;gap:var(--dc-s3);align-items:flex-start;border-radius:var(--dc-r-card);padding:var(--dc-s3) var(--dc-s4);
+  border:var(--dc-bw) solid transparent;background:var(--dc-info-soft);color:var(--dc-info-ink)}
+.dc-alertc.ok{background:var(--dc-success-soft);color:var(--dc-success-ink)}
+.dc-alertc.wa{background:var(--dc-warning-soft);color:var(--dc-warning-ink)}
+.dc-alertc.bad{background:var(--dc-danger-soft);color:var(--dc-danger-ink)}
+.dc-alertc.brand{background:var(--dc-soft);color:var(--dc-teal-ink)}
+.dc-alertc .dc-i{margin-top:.1rem}
+:is(.stApp,[role=dialog]) .dc-alertc .t{margin:0!important;font-weight:var(--dc-fw-semi);font-size:var(--dc-fs-body);color:inherit;line-height:1.35}
+:is(.stApp,[role=dialog]) .dc-alertc .d{margin:.15rem 0 0!important;font-size:var(--dc-fs-small);color:var(--dc-ink);opacity:.85;line-height:1.4}
+
+/* ---------- empty_state ---------- */
+.dc-empty{text-align:center;padding:var(--dc-s5) var(--dc-s4)}
+.dc-empty .dc-tile-ico{margin:0 auto var(--dc-s3);width:3.2rem;height:3.2rem;border-radius:var(--dc-r-pill)}
+:is(.stApp,[role=dialog]) .dc-empty .t{margin:0!important;font-weight:var(--dc-fw-semi);font-size:var(--dc-fs-h3);color:var(--dc-ink)}
+:is(.stApp,[role=dialog]) .dc-empty .d{margin:.3rem auto 0!important;max-width:32rem;font-size:var(--dc-fs-body);color:var(--dc-muted);line-height:1.45}
+
+/* ---------- dose_card ---------- */
+.dc-dose{display:flex;align-items:center;gap:var(--dc-s3);min-width:0}
+.dc-dose .hr{flex:none;min-width:3.6rem;font-size:1.15rem;font-weight:var(--dc-fw-bold);color:var(--dc-ink);letter-spacing:-.01em}
+.dc-dose .bar{flex:none;width:4px;align-self:stretch;border-radius:4px;background:var(--dc-teal)}
+.dc-dose.ok .bar{background:var(--dc-success)}.dc-dose.wa .bar{background:var(--dc-warning)}
+.dc-dose.bad .bar{background:var(--dc-danger)}.dc-dose.mu .bar{background:var(--dc-line)}
+.dc-dose .tx{flex:1 1 auto;min-width:0}
+:is(.stApp,[role=dialog]) .dc-dose .nm{margin:0!important;font-weight:var(--dc-fw-semi);font-size:var(--dc-fs-h3);color:var(--dc-ink);line-height:1.3;overflow-wrap:break-word}
+:is(.stApp,[role=dialog]) .dc-dose .dt{margin:.1rem 0 0!important;font-size:var(--dc-fs-small);color:var(--dc-muted);line-height:1.35}
+.dc-dose .st{display:block;margin-top:.35rem}
+
+/* ---------- medication_card ---------- */
+.dc-medc{display:flex;gap:var(--dc-s3);align-items:flex-start;min-width:0}
+.dc-medc .tx{flex:1 1 auto;min-width:0}
+:is(.stApp,[role=dialog]) .dc-medc .nm{margin:0!important;font-weight:var(--dc-fw-semi);font-size:var(--dc-fs-h3);color:var(--dc-ink);line-height:1.3;overflow-wrap:break-word}
+:is(.stApp,[role=dialog]) .dc-medc .dt{margin:.15rem 0 0!important;font-size:var(--dc-fs-small);color:var(--dc-muted);line-height:1.4}
+.dc-medc .bd{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.5rem}
+
+/* ---------- patient_card ---------- */
+.dc-pat{display:flex;gap:var(--dc-s3);align-items:center;min-width:0}
+.dc-av{flex:none;width:2.75rem;height:2.75rem;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:var(--dc-soft);color:var(--dc-teal-ink);font-weight:var(--dc-fw-bold);font-size:1rem;letter-spacing:.02em;
+  box-shadow:inset 0 0 0 2px var(--dc-surface),0 0 0 1px var(--dc-line)}
+.dc-pat .tx{flex:1 1 auto;min-width:0}
+:is(.stApp,[role=dialog]) .dc-pat .nm{margin:0!important;font-weight:var(--dc-fw-semi);font-size:var(--dc-fs-h3);color:var(--dc-ink);line-height:1.3}
+:is(.stApp,[role=dialog]) .dc-pat .dt{margin:.1rem 0 0!important;font-size:var(--dc-fs-small);color:var(--dc-muted);line-height:1.35}
+.dc-pat .bd{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.35rem}
+
+/* ---------- cartões Streamlit do design system (st.container(key="ds_...")) ---------- */
+[class*="st-key-ds_"]{background:var(--dc-surface);border:var(--dc-bw) solid var(--dc-line)!important;border-radius:var(--dc-r-card)!important;
+  box-shadow:var(--dc-shadow-1);padding:var(--dc-s4)!important;gap:var(--dc-s3)!important}
+[class*="st-key-ds_"][class*="_ok"]{box-shadow:inset 4px 0 0 var(--dc-success),var(--dc-shadow-1)}
+[class*="st-key-ds_"][class*="_wa"]{box-shadow:inset 4px 0 0 var(--dc-warning),var(--dc-shadow-1)}
+[class*="st-key-ds_"][class*="_bad"]{box-shadow:inset 4px 0 0 var(--dc-danger),var(--dc-shadow-1)}
+[class*="st-key-ds_"][class*="_destaque"]{border-color:color-mix(in srgb,var(--dc-teal) 40%,var(--dc-line))!important;
+  box-shadow:inset 4px 0 0 var(--dc-teal),var(--dc-shadow-2)}
+
+/* ---------- confirmation_dialog (popover) ---------- */
+:is(.stApp,[role=dialog]) [class*="st-key-confirma_"] p{color:var(--dc-ink)}
+[class*="st-key-perigo_"] button[kind=primary]{background:var(--dc-danger-ink)!important;border-color:var(--dc-danger-ink)!important}
+
+/* ---------- interação discreta ---------- */
+@media (hover:hover){[class*="st-key-ds_"]{transition:box-shadow .15s ease,border-color .15s ease}}
+
+/* ---------- grade responsiva (with grade("x"): st.columns(...)) ----------
+   As colunas comuns do app ficam lado a lado de propósito (fileiras de botões).
+   Dentro de uma grade, cada coluna tem largura mínima e desce para a linha de baixo no celular. */
+[class*="st-key-grade_"] [data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;row-gap:var(--dc-s3)!important}
+[class*="st-key-grade_"] [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{flex:1 1 min(100%,20rem)!important;min-width:min(100%,20rem)!important}

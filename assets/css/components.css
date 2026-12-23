@@ -1,0 +1,155 @@
+/* Componentes visuais (cartões, selos, avisos, barras, cartão de remédio, blocos de resumo). */
+/* ---------- cartões ---------- */
+[class*="st-key-card"],[class*="st-key-dose_"],[class*="st-key-est_"],[class*="st-key-prox"]{
+  background:var(--card);border:var(--bw) solid var(--line)!important;border-radius:var(--r)!important;box-shadow:var(--sh);padding:1.05rem 1.05rem 1.1rem 1.15rem!important;
+  border-left:4px solid var(--p)!important}
+[class*="st-key-dose_"],[class*="st-key-prox"]{gap:.7rem!important}
+/* faixa à esquerda = estado do cartão: petróleo (normal/informação), verde (concluído), amarelo (atenção),
+   vermelho (prioritário), cinza (não administrada) */
+[class*="st-key-dose_tomada"],[class*="st-key-prox_tomada"],[class*="st-key-est_ok"],[class*="st-key-card_proxima_ok"],
+[class*="st-key-card_concluidos"],[class*="st-key-card_central_ok"]{border-left-color:var(--ok)!important}
+[class*="st-key-dose_agora"],[class*="st-key-prox_agora"],[class*="st-key-est_atencao"],[class*="st-key-card_avisos_wa"],[class*="st-key-card_central_wa"]{border-left-color:var(--amber)!important}
+[class*="st-key-dose_atrasada"],[class*="st-key-prox_atrasada"],[class*="st-key-est_critico"],[class*="st-key-card_avisos_bad"],[class*="st-key-card_central_bad"]{border-left-color:var(--bad)!important}
+[class*="st-key-dose_recusada"]{border-left-color:color-mix(in srgb,var(--mu) 45%,var(--line))!important}
+[class*="st-key-dose_tomada"]{background:color-mix(in srgb,var(--card) 70%,var(--oks))}
+[class*="st-key-dose_recusada"]{background:color-mix(in srgb,var(--card) 80%,var(--line))}
+.stApp .st-key-est_add{background:none;border:none!important;box-shadow:none;padding:0!important}
+
+/* no celular, colunas continuam lado a lado */
+:is(.stApp,[role=dialog]) [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important}
+:is(.stApp,[role=dialog]) [data-testid="stColumn"]{min-width:0!important}
+[class*="st-key-acoes_"]{flex-wrap:nowrap!important;gap:.5rem!important}
+[class*="st-key-acoes_"]>div{flex:1 1 0;min-width:0}
+[class*="st-key-acoes_"] button{padding-left:.7rem!important;padding-right:.7rem!important}
+:is(.stApp,[role=dialog]) [class*="st-key-acoes_"] button .stMarkdownEllipsis p{white-space:nowrap!important}
+
+/* ---------- cabeçalho da tela Início ---------- */
+.st-key-topo{flex-wrap:nowrap!important;align-items:center!important;gap:.6rem!important}
+.st-key-topo>div:first-child{flex:1 1 auto;min-width:0}
+.st-key-topo .stMarkdown{flex:1 1 auto;min-width:0}
+.st-key-lembranca{display:none!important}
+.dc-ola .data{font-size:.78rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);margin:0}
+:is(.stApp,[role=dialog]) .dc-ola h1{font-size:1.6rem!important;font-weight:800!important;line-height:1.15!important;margin:.15rem 0 .1rem!important;padding:0!important}
+.dc-ola .sub{color:var(--mu);margin:0 0 .5rem;font-size:.95rem}
+.st-key-aa,.st-key-avatar{flex:0 0 auto!important;width:auto!important}
+.st-key-aa button{min-height:2.9rem;min-width:2.9rem;border-radius:999px!important;padding:0!important;background:var(--card)!important;border:var(--bw) solid var(--line)!important;color:var(--ink)!important}
+.st-key-avatar button{min-height:3.2rem;min-width:3.2rem;border-radius:999px!important;padding:0!important;
+  background:var(--ps)!important;border:2px solid var(--card)!important;color:var(--p)!important;box-shadow:0 0 0 1px var(--line)}
+.st-key-avatar button p{font-weight:800!important;font-size:1.05rem!important}
+
+/* cartão de progresso */
+.dc-hero{background:var(--grad);color:var(--dc-on-brand);border-radius:var(--dc-r-card);padding:1rem 1.1rem .9rem;box-shadow:0 10px 28px rgba(7,91,96,.25);position:relative;overflow:hidden}
+.dc-hero:after{content:"";position:absolute;right:-60px;top:-60px;width:180px;height:180px;border-radius:50%;background:rgba(255,255,255,.07)}
+.dc-hero p{color:var(--dc-on-brand)!important;margin:0}
+.dc-hero .rot{font-weight:600;opacity:.92}
+:is(.stApp,[role=dialog]) .dc-hero .num{font-size:1.9rem!important;font-weight:800;letter-spacing:-.03em;line-height:1.1;margin:.3rem 0 .65rem!important}
+.dc-hero .pct{background:rgba(255,255,255,.16);border-radius:999px;padding:.2rem .7rem;font-weight:700;font-size:.9rem;color:var(--dc-on-brand)}
+.dc-hero .dc-bar{background:rgba(255,255,255,.22);height:10px}
+.dc-hero .dc-bar>i{background:var(--dc-hero-bar)!important}
+.dc-hero .pe{display:flex;justify-content:space-between;gap:.5rem;margin-top:.5rem;font-size:.9rem;opacity:.92}
+.dc-hero .msg{margin-top:.55rem!important;padding-top:.5rem;border-top:1px solid rgba(255,255,255,.18);font-size:.95rem}
+
+/* títulos de seção */
+.dc-secao{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem;margin:1rem 0 0;padding-bottom:.25rem;line-height:1.3}
+:is(.stApp,[role=dialog]) .dc-secao h2{font-size:1.2rem!important;font-weight:700!important;line-height:1.3!important;margin:0!important;padding:0!important}
+.dc-secao>span{color:var(--mu);font-size:.88rem;font-weight:500}
+
+/* cartão de medicamento */
+.dc-med{display:flex;gap:.8rem;align-items:flex-start}
+.dc-ico{width:2.9rem;height:2.9rem;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;background:var(--ps);color:var(--p)}
+.dc-ico.ok{background:var(--oks);color:var(--ok)}.dc-ico.bad{background:var(--bads);color:var(--bad)}.dc-ico.wa{background:var(--was);color:var(--wa)}.dc-ico.mu{background:var(--bg);color:var(--mu)}
+.dc-med .txt{flex:1 1 auto;min-width:0}
+:is(.stApp,[role=dialog]) .dc-med .nome{font-size:1.08rem!important;font-weight:700;line-height:1.25;margin:0!important;color:var(--ink);overflow-wrap:anywhere}
+:is(.stApp,[role=dialog]) .dc-med .det{color:var(--mu);font-size:.9rem;margin:.15rem 0 0!important;line-height:1.35}
+:is(.stApp,[role=dialog]) .dc-med .st{margin:.45rem 0 0!important;line-height:1}
+.dc-med .dc-chip{font-size:.8rem}
+:is(.stApp,[role=dialog]) .dc [data-testid="stHeaderActionElements"]{display:none!important}
+.dc-horas{display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:.7rem;padding-top:.6rem;font-size:.88rem;color:var(--mu)}
+.dc-horas b{color:var(--ink);font-weight:600}
+.dc-horas{margin-bottom:.5rem}
+.dc-horas .reg{font-weight:600}
+.dc-horas .reg.ok{color:var(--ok)}.dc-horas .reg.wa{color:var(--wa)}.dc-horas .reg.info{color:var(--p)}.dc-horas .reg.bad{color:var(--bad)}
+.dc-nota{font-size:.86rem;color:var(--mu);margin:.5rem 0 0!important}
+
+/* turnos da rotina */
+.dc-turno{display:flex;align-items:center;gap:.55rem;margin:.4rem 0 .3rem;min-height:2rem}
+.dc-turno .tico{flex:none;width:2rem;height:2rem;border-radius:10px;display:flex;align-items:center;justify-content:center;background:var(--ps);color:var(--p)}
+:is(.stApp,[role=dialog]) .dc-turno h3{font-size:1rem!important;margin:0!important;padding:0!important;font-weight:700!important}
+.dc-turno>span:last-child{margin-left:auto;font-size:.85rem;color:var(--mu);font-weight:600}
+
+/* resumo diário */
+.dc-resumo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+@media (min-width:560px){.dc-resumo{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.dc-tile{background:var(--card);border:var(--bw) solid var(--line);border-radius:16px;padding:.85rem .9rem;box-shadow:var(--sh)}
+.dc-tile .t-ico{width:1.9rem;height:1.9rem;border-radius:10px;display:flex;align-items:center;justify-content:center}
+.dc-tile.ok .t-ico{background:var(--oks);color:var(--ok)}.dc-tile.wa .t-ico{background:var(--was);color:var(--wa)}
+.dc-tile.bad .t-ico{background:var(--bads);color:var(--bad)}.dc-tile.info .t-ico{background:var(--ps);color:var(--p)}
+:is(.stApp,[role=dialog]) .dc-tile .v{font-size:1.65rem!important;font-weight:800;margin:.45rem 0 0!important;line-height:1.1;color:var(--ink)}
+:is(.stApp,[role=dialog]) .dc-tile .l{font-size:.85rem!important;color:var(--mu);margin:.1rem 0 0!important;font-weight:500}
+.dc-legenda-resumo{font-size:.8rem;color:var(--mu);margin:.5rem 0 0!important}
+
+/* títulos das outras telas */
+.dc-titulo{padding-bottom:.3rem}
+:is(.stApp,[role=dialog]) .dc-titulo h1{font-size:1.6rem!important;font-weight:800!important;line-height:1.15;padding:0;margin:0;letter-spacing:-.025em}
+:is(.stApp,[role=dialog]) .dc-titulo p{margin:.2rem 0 0;font-size:.95rem}
+
+/* ---------- componentes em HTML ---------- */
+.dc-top{background:var(--grad);color:var(--dc-on-brand);border-radius:var(--dc-r-card);padding:1.3rem 1.2rem 1.2rem}
+.dc-top p,.dc-top h1{color:var(--dc-on-brand)!important;margin:0}
+:is(.stApp,[role=dialog]) .dc-top h1{font-size:1.6rem!important;line-height:1.15;padding:0;font-weight:800!important}
+.dc-top .data{margin-top:.5rem;opacity:.9}
+:is(.stApp,[role=dialog]) .dc-big{font-size:1.35rem!important;font-weight:700;line-height:1.2;margin:.3rem 0 .7rem!important}
+.dc-bar{height:12px;border-radius:999px;background:var(--ps);overflow:hidden}
+.dc-bar>i{display:block;height:100%;border-radius:999px;background:var(--ok)}
+.dc-bar.fina{height:8px}
+.dc-mu{color:var(--mu)!important}
+.dc-row{display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap}
+.dc-chip{display:inline-flex;align-items:center;gap:.3rem;font-weight:600;font-size:.85rem;border-radius:999px;padding:.22rem .7rem;background:var(--ps);color:var(--p);white-space:nowrap;line-height:1.3}
+.dc-chip.ok{background:var(--oks);color:var(--ok)}.dc-chip.wa{background:var(--was);color:var(--wa)}.dc-chip.bad{background:var(--bads);color:var(--bad)}
+.dc-chip.mu{background:var(--bg);color:var(--mu);box-shadow:inset 0 0 0 1px var(--line)}.dc-chip.info{background:var(--ps);color:var(--p)}
+.dc-badge{display:inline-flex;align-items:center;gap:.5rem;border-radius:12px;padding:.5rem .75rem;font-weight:600}
+.dc-badge.ok{background:var(--oks);color:var(--ok)}.dc-badge.atencao{background:var(--was);color:var(--wa)}.dc-badge.critico{background:var(--bads);color:var(--bad)}
+:is(.stApp,[role=dialog]) .dc-hora{font-weight:700;font-size:1.05rem!important;color:var(--p)}
+:is(.stApp,[role=dialog]) .dc-nome{font-size:1.15rem!important;font-weight:700;line-height:1.25;margin:.35rem 0 .1rem!important;color:var(--ink)}
+.dc-aviso{border-radius:var(--dc-r-card);padding:.85rem 1rem;display:flex;gap:.7rem;align-items:flex-start;font-weight:600;background:var(--bads);color:var(--bad)}
+.dc-aviso.ok{background:var(--oks);color:var(--ok)}.dc-aviso.wa{background:var(--was);color:var(--wa)}
+.dc-aviso p{color:inherit!important;margin:0}
+.dc-aviso svg{flex:none}
+/* alertas compactos, com 3 níveis: vermelho (prioritário), amarelo (atenção), azul (informação) */
+.dc-alertas .cab{align-items:center;gap:.5rem;flex-wrap:wrap}
+:is(.stApp,[role=dialog]) .dc-alertas h3{font-size:1.05rem!important;margin:0!important;padding:0!important}
+.dc-alertas .cont{display:flex;gap:.3rem;flex-wrap:wrap;margin-left:auto}
+.dc-alertas .cont .dc-chip{font-size:.72rem;padding:.12rem .5rem}
+.dc-alerta{display:flex;gap:.55rem;align-items:flex-start;padding:.45rem .6rem .5rem;margin-top:.4rem;border-radius:12px;
+  border-left:3px solid var(--amber);background:color-mix(in srgb,var(--was) 70%,var(--card))}
+.dc-alerta .ai{flex:none;display:flex;margin-top:.1rem;color:var(--wa)}
+.dc-alerta.bad{border-left-color:var(--bad);background:color-mix(in srgb,var(--bads) 80%,var(--card))}.dc-alerta.bad .ai{color:var(--bad)}
+.dc-alerta.info{border-left-color:var(--p);background:color-mix(in srgb,var(--ps) 75%,var(--card))}.dc-alerta.info .ai{color:var(--p)}
+:is(.stApp,[role=dialog]) .dc-alerta p{margin:0!important;color:var(--ink)}
+:is(.stApp,[role=dialog]) .dc-alerta .t{font-size:.92rem;font-weight:650;line-height:1.3}
+:is(.stApp,[role=dialog]) .dc-alerta .d{font-size:.8rem;color:var(--mu)!important;line-height:1.3;margin-top:.08rem!important}
+[class*="st-key-card_avisos"]{gap:.5rem!important;padding:.85rem .9rem .8rem!important}
+[class*="st-key-card_avisos"] [data-testid="stExpander"] details{border-radius:12px!important}
+[class*="st-key-card_avisos"] [data-testid="stExpander"] summary{padding:.35rem .7rem;min-height:0}
+[class*="st-key-card_avisos"] [data-testid="stExpander"] summary p{font-size:.85rem!important}
+[class*="st-key-card_avisos"] [data-testid="stExpander"] .dc-alerta:first-child{margin-top:0}
+:is(.stApp,[role=dialog]) .dc-aviso-alerta{font-size:.74rem;color:var(--mu);margin:0!important;line-height:1.35}
+/* faixa de estado no cartão "Próxima medicação" */
+.dc-estado{display:flex;align-items:center;gap:.45rem;margin:-.15rem 0 .75rem;padding:.4rem .7rem;border-radius:10px;font-size:.88rem;
+  background:var(--ps);color:var(--p)}
+.dc-estado .pt{width:.55rem;height:.55rem;border-radius:50%;background:currentColor;flex:none}
+.dc-estado b{font-weight:700}.dc-estado .tx{margin-left:auto;font-weight:600;opacity:.9}
+.dc-estado.ok{background:var(--oks);color:var(--ok)}.dc-estado.wa{background:var(--was);color:var(--wa)}
+.dc-estado.bad{background:var(--bads);color:var(--bad)}
+.dc-estado.wa .pt,.dc-estado.bad .pt{animation:dc-pulso 1.6s ease-in-out infinite}
+@keyframes dc-pulso{50%{opacity:.35}}
+:is(.stApp,[role=dialog]) .dc-nota-ok{margin:0!important;font-size:.88rem;color:var(--ok);font-weight:600}
+.dc-prem{display:inline-flex;align-items:center;gap:.35rem;background:var(--was);color:var(--wa);font-weight:600;border-radius:999px;padding:.3rem .75rem}
+.dc-onb-ico{width:2.6rem;height:2.6rem;border-radius:14px;background:var(--ps);color:var(--p);display:flex;align-items:center;justify-content:center;flex:none}
+.dc-avatar{width:3.6rem;height:3.6rem;border-radius:50%;background:var(--ps);color:var(--p);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.2rem;flex:none}
+:is(.stApp,[role=dialog]) .dc-pct{font-size:2.4rem!important;font-weight:800;color:var(--ok);line-height:1.05;letter-spacing:-.03em}
+.dc-legenda{display:flex;gap:1rem;flex-wrap:wrap;font-size:.88rem}
+.dc-legenda span{display:flex;align-items:center;gap:.35rem}
+.dc-legenda i{width:14px;height:14px;border-radius:3px;display:inline-block}
+.dc-vazio{text-align:center;padding:.6rem 0}
+.dc-vazio .dc-ico{margin:0 auto .5rem}

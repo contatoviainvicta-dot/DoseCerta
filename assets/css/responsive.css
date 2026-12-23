@@ -1,0 +1,4 @@
+/* Ajustes por tamanho de tela e preferências do sistema. */
+/* telas largas (tablet e computador): mais respiro */
+@media (min-width:768px){:is(.stApp,[role=dialog]) .dc-ola h1{font-size:1.85rem!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

@@ -1,0 +1,13 @@
+/* Paleta "Alto contraste" (escolha do paciente em Rede › Aparência). Só troca os valores; os nomes são os mesmos. */
+:root{
+  --dc-deep:#00353A; --dc-teal:#00535A; --dc-teal-ink:#00474D; --dc-aqua:#006B70;
+  --dc-bg:#FFFFFF; --dc-surface:#FFFFFF; --dc-soft:#D9ECEC; --dc-line:#4F6268;
+  --dc-ink:#000000; --dc-muted:#22343A;
+  --dc-success:#00653A; --dc-success-soft:#D2EFDF; --dc-success-ink:#00552F;
+  --dc-warning:#A86A00; --dc-warning-soft:#FFE48F; --dc-warning-ink:#4F3300;
+  --dc-danger:#A31A1A; --dc-danger-soft:#F9D4D4; --dc-danger-ink:#7E1212;
+  --dc-info:#003F8A; --dc-info-soft:#DCE8F5; --dc-info-ink:#00356B;
+  --dc-neutral-soft:#EDEDED;
+  --dc-bw:2px; --dc-shadow-1:none; --dc-shadow-2:none; --dc-hero:#00474D;
+  --dc-focus:0 0 0 3px #A86A00;
+}

@@ -1,0 +1,94 @@
+# Design System Dose Certa — Premium Healthcare (Teal)
+
+Camada visual do app. Não muda regra, banco, permissão nem autenticação.
+
+## Onde fica cada coisa
+
+| Arquivo | Para que serve |
+|---|---|
+| `assets/css/tokens.css` | **Único lugar com valores**: cores, fonte, tamanhos, espaços, raios, sombras. |
+| `assets/css/tokens-contraste.css` | Paleta "Alto contraste" (Rede › Aparência). Troca só os valores. |
+| `assets/css/base.css` | Fonte, fundo, textos, botões, campos e quadros nativos do Streamlit. |
+| `assets/css/components.css` | Componentes já existentes (cartão de remédio, avisos, barras, resumo). |
+| `assets/css/ds.css` | Componentes novos do Design System (abaixo). |
+| `assets/css/layout.css` | Barra da marca, navegação e moldura do app. |
+| `assets/css/screens.css` | Detalhes de telas (agenda, mapa de aplicações, alarme, entrada). |
+| `assets/css/responsive.css` | Ajustes por tamanho de tela e "reduzir movimento". |
+| `ui/estilo.py` | Junta os arquivos na ordem acima e aplica o tamanho de letra do perfil. |
+| `ui/tokens.py` | Lê `tokens.css` para o Python (gráficos). |
+| `ui/graficos.py` | Tema Altair com as cores dos tokens. |
+| `ui/componentes.py` | Componentes reutilizáveis em Python. |
+| `tools/catalogo_design.py` | Catálogo visual (`streamlit run tools/catalogo_design.py`). Não faz parte do app. |
+
+As telas só usam `var(--dc-...)`. Os nomes antigos (`--p`, `--ok`, `--bad`, ...) continuam valendo como
+apelidos dos tokens enquanto as telas são reformuladas, uma etapa por vez.
+
+## Cores
+
+| Grupo | Token | Valor | Uso |
+|---|---|---|---|
+| Marca | `--dc-deep` | #075B60 | Menu lateral, topo |
+| | `--dc-teal` | #0D8588 | Ícones, preenchimentos |
+| | `--dc-teal-ink` | #0B7377 | Texto e botões principais |
+| | `--dc-aqua` | #19AAA3 | Detalhes, barras de progresso, gráficos |
+| Superfícies | `--dc-bg` / `--dc-surface` / `--dc-soft` | #F4F8FA / #FFFFFF / #E5F1F1 | Fundo / cartões / destaque suave |
+| Texto | `--dc-ink` / `--dc-muted` | #172B30 / #5B6E74 | Principal / secundário |
+| Sucesso | `--dc-success` · `-soft` · `-ink` | #168653 · #E3F3EB · #127046 | |
+| Atenção | `--dc-warning` · `-soft` · `-ink` | #D88A19 · #FCF1DE · #8A5A00 | |
+| Erro | `--dc-danger` · `-soft` · `-ink` | #D94747 · #FBE7E7 · #B93A3A | |
+| Informação | `--dc-info` · `-soft` · `-ink` | #3478C8 · #E4EEF9 · #2C67AE | |
+
+**Regra de contraste.** Algumas cores pedidas não chegam a 4,5:1 como texto (Aqua 2,9; Atenção 2,8;
+Teal 4,4; Erro 4,3; secundário #64777D 4,4 sobre o fundo). Por isso cada cor tem duas formas:
+a **pura** (ícone, borda, barra, preenchimento) e a **`-ink`** (texto e botão com texto branco).
+Os testes em `tests/test_design_system.py` calculam o contraste de todos os pares usados, nas duas paletas.
+
+## Tipografia (Inter)
+
+| Uso | Token | Tamanho (padrão / extra grande) | Peso |
+|---|---|---|---|
+| Título da tela | `--dc-fs-display` | ~30 / ~37 px | 700 |
+| Título de seção | `--dc-fs-h2` | ~22 / ~27 px | 600 |
+| Título de cartão | `--dc-fs-h3` | ~17,5 / ~21,5 px | 600 |
+| Texto | `--dc-fs-body` | ~16 / ~20 px | 400 |
+| Auxiliar | `--dc-fs-small` | ~13 / ~16 px | 500 |
+
+Tudo em `rem`: a opção "Extra grande" aumenta o app inteiro na mesma proporção.
+
+## Forma
+
+Cartões 14 px de raio, botões e campos 10 px, selos arredondados. Sombras suaves (`--dc-shadow-1`, `--dc-shadow-2`).
+Foco do teclado visível (`--dc-focus`). Sem animações chamativas; "reduzir movimento" do sistema é respeitado.
+
+## Componentes (`ui/componentes.py`)
+
+| Função | Mostra | Devolve |
+|---|---|---|
+| `page_header(titulo, subtitulo, sobretitulo)` | Título da tela | desenha |
+| `section_header(titulo, auxiliar, icone)` | Título de seção | desenha |
+| `metric_card(rotulo, valor, icone, tom, dica, progresso)` + `metric_grid([...])` | Indicadores | HTML / desenha |
+| `dose_card(horario, nome, detalhe, estado, tom)` | Linha de dose com selo | HTML |
+| `medication_card(nome, detalhe, icone, tom, selos)` | Cabeçalho de remédio | HTML |
+| `patient_card(nome, detalhe, selos)` | Pessoa com iniciais | HTML |
+| `alert_card(titulo, texto, tom, icone)` | Aviso | desenha |
+| `status_badge(texto, tom, icone)` | Selo de estado | HTML |
+| `empty_state(titulo, texto, icone)` | Lista vazia | desenha |
+| `confirmation_dialog(rotulo, mensagem, ao_confirmar, ...)` | Pede segundo toque | desenha |
+| `cartao(chave, tom)` | Cartão com botões dentro (`with cartao(...)`) | contêiner |
+| `grade(chave)` | Colunas que empilham no celular | contêiner |
+
+Tons: `ok`, `wa` (atenção), `bad` (erro), `info`, `mu` (neutro), `brand`. Todo estado leva **ícone e texto**:
+a cor nunca é a única informação. Todo texto passa por escape de HTML.
+
+Os componentes **só mostram** dados já prontos: não buscam, não calculam e não decidem nada.
+"Registrada" quer dizer que alguém registrou no app, não que o remédio foi ingerido.
+
+## Ícones
+
+Desenho Lucide (traço 2, pontas arredondadas) em SVG embutido (`ICONES`), sem pacote novo.
+Botões do Streamlit só aceitam ícones Material: usamos o par mais próximo (ex.: `:material/check:`).
+
+## Gráficos
+
+Altair (já instalado). `ui.graficos.ativar()` registra o tema; desenhe com `theme=None`.
+Séries em ordem fixa (`SERIES` em `ui/tokens.py`): a cor segue a série, nunca a posição.

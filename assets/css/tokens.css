@@ -1,0 +1,63 @@
+/* Dose Certa · Design System Premium Healthcare (Teal)
+   ÚNICO lugar com os valores de cor, tipografia, espaço, raio e sombra.
+   As telas usam só as variáveis (var(--dc-...)). O Python lê este arquivo para os gráficos (ui/tokens.py).
+
+   Regra de contraste (texto precisa de 4,5:1 sobre o fundo):
+   - cores da marca e semânticas "puras" -> preenchimentos, ícones, bordas e barras;
+   - variações "-ink" (um pouco mais escuras) -> texto e fundo de botão com texto branco. */
+:root{
+  /* marca */
+  --dc-deep:#075B60;          /* Deep Teal: menu lateral, títulos de destaque */
+  --dc-teal:#0D8588;          /* Teal: cor da marca (preenchimentos, ícones) */
+  --dc-teal-ink:#0B7377;      /* Teal para texto e botões (5,6:1 com branco) */
+  --dc-aqua:#19AAA3;          /* Aqua: detalhes, gráficos, barra de progresso */
+
+  /* superfícies */
+  --dc-bg:#F4F8FA;            /* fundo geral */
+  --dc-surface:#FFFFFF;       /* cartões */
+  --dc-soft:#E5F1F1;          /* Soft Teal: fundo de ícone, selo, item ativo */
+  --dc-line:#E1E9EC;          /* bordas */
+
+  /* textos */
+  --dc-ink:#172B30;           /* principal */
+  --dc-muted:#5B6E74;         /* secundário (5:1 sobre o fundo; o #64777D pedido ficava em 4,4) */
+  --dc-on-brand:#FFFFFF;
+  --dc-hero-bar:#8FE0BE;      /* barra de progresso sobre o fundo escuro do topo */
+
+  /* semânticas: cor pura (ícone/borda), fundo suave e tom de texto */
+  --dc-success:#168653;  --dc-success-soft:#E3F3EB;  --dc-success-ink:#127046;
+  --dc-warning:#D88A19;  --dc-warning-soft:#FCF1DE;  --dc-warning-ink:#8A5A00;
+  --dc-danger:#D94747;   --dc-danger-soft:#FBE7E7;   --dc-danger-ink:#B93A3A;
+  --dc-info:#3478C8;     --dc-info-soft:#E4EEF9;     --dc-info-ink:#2C67AE;
+  --dc-neutral-soft:#EEF2F4;
+
+  /* tipografia (Inter). Tamanhos em rem: acompanham "Padrão" e "Extra grande" */
+  --dc-font:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --dc-fs-display:1.75rem;    /* título da tela: ~30 px */
+  --dc-fs-h2:1.3rem;          /* título de seção: ~22 px */
+  --dc-fs-h3:1.03rem;         /* título de cartão: ~17,5 px */
+  --dc-fs-body:.94rem;        /* texto: ~16 px */
+  --dc-fs-small:.76rem;       /* auxiliar: ~13 px */
+  --dc-fw-bold:700; --dc-fw-semi:600; --dc-fw-medium:500;
+
+  /* espaços (escala de 4 px) */
+  --dc-s1:.25rem; --dc-s2:.5rem; --dc-s3:.75rem; --dc-s4:1rem; --dc-s5:1.5rem; --dc-s6:2rem;
+
+  /* bordas, raios e sombras */
+  --dc-bw:1px;
+  --dc-r-card:14px; --dc-r-btn:10px; --dc-r-field:10px; --dc-r-sm:8px; --dc-r-pill:999px;
+  --dc-shadow-1:0 1px 2px rgba(16,42,48,.05),0 2px 8px rgba(16,42,48,.04);
+  --dc-shadow-2:0 2px 4px rgba(16,42,48,.05),0 10px 28px rgba(16,42,48,.08);
+  --dc-focus:0 0 0 3px rgba(13,133,136,.28);
+  --dc-hero:linear-gradient(120deg,#075B60 0%,#0B7377 100%);   /* texto branco: 5,6:1 no ponto mais claro */
+
+  /* layout */
+  --dc-nav-h:4.6rem; --dc-sidebar-w:248px; --dc-content-max:1120px;
+
+  /* nomes antigos (DoseCerta 2.0), mantidos para as telas que ainda não foram reformuladas */
+  --p:var(--dc-teal-ink); --ps:var(--dc-soft); --ok:var(--dc-success-ink); --oks:var(--dc-success-soft);
+  --bg:var(--dc-bg); --card:var(--dc-surface); --ink:var(--dc-ink); --mu:var(--dc-muted); --line:var(--dc-line);
+  --wa:var(--dc-warning-ink); --was:var(--dc-warning-soft); --bad:var(--dc-danger-ink); --bads:var(--dc-danger-soft);
+  --amber:var(--dc-warning); --bw:var(--dc-bw); --sh:var(--dc-shadow-1); --grad:var(--dc-hero);
+  --r:var(--dc-r-card); --r-sm:var(--dc-r-sm); --nav-h:var(--dc-nav-h);
+}

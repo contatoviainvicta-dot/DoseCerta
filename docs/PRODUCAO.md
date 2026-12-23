@@ -15,7 +15,7 @@ Para quem vai colocar o DoseCerta no ar pela primeira vez.
 1. **Supabase:** crie um projeto em supabase.com.
 2. **Supabase › SQL Editor:** rode os arquivos da pasta `database` **um por um, em ordem**:
    - de `01_schema.sql` até `24_auditoria.sql`;
-   - depois de `26_teto_papeis.sql` até `32_plataforma.sql` (o `32_desfazer.sql` **não**: só para voltar atrás).
+   - depois de `26_teto_papeis.sql` até `33_sair_instituicao.sql` (os `*_desfazer.sql` **não**: só para voltar atrás).
    - O `25` fica para o passo 6.
 3. **Supabase › Project Settings › API:** copie a **Project URL** e a chave **service_role**.
 4. **GitHub:** envie todos os arquivos do projeto, mantendo as pastas. **Nunca** envie `.streamlit/secrets.toml`.
@@ -49,7 +49,7 @@ Para quem já tem o DoseCerta no ar e recebe um pacote novo.
 1. **Faça uma cópia de segurança.** Supabase › Database › Backups. No plano gratuito, use Table Editor › Export.
 2. **Supabase › SQL Editor:** rode os arquivos SQL **novos** do pacote, em ordem de número.
    - Rode o SQL **antes** de enviar o código: o código novo conta com as funções novas.
-   - Se não lembrar quais já rodou, rode todos de 01 a 32 (menos o `32_desfazer.sql`). É seguro.
+   - Se não lembrar quais já rodou, rode todos de 01 a 33 (menos os `*_desfazer.sql`). É seguro.
 3. **GitHub:** envie os arquivos do pacote, **cada um na sua pasta**.
    - **Cuidado com nomes iguais em pastas diferentes:** `compartilhar.py`, `registros.py` e `auditoria.py` existem na `services` e na `views`.
    - **Cuidado com nomes parecidos:** `organizacoes.py` fica na `services`, e `organizacao.py` na `views`.
@@ -67,6 +67,7 @@ Para quem já tem o DoseCerta no ar e recebe um pacote novo.
 | 30 | Sim (etapa 4) | Painel da instituição com pendências e histórico |
 | 31 | Sim (onboarding) | Conta nova passa pela configuração inicial guiada. Quem já usa o app não vê nada diferente, só o cartão "Configuração inicial" em Rede |
 | 32 | Sim (permissões) | Só quem a administração da plataforma autorizou cria instituição. Paciente, familiar e cuidador sem instituição deixam de ver o cartão "Instituições". **Depois de rodar, cadastre você como administrador da plataforma** (seção I) |
+| 33 | Não (só banco) | Nada visível. "Sair da instituição" passa a recusar quem não é membro (correção da Fase 3) |
 
 ---
 
@@ -126,6 +127,7 @@ O app tem dois modos para quem acompanha um paciente:
   - `permissoes-fase-2` ….
 
   Para voltar, envie de novo ao GitHub os arquivos do pacote anterior e faça Reboot.
+- **Arquivo 33:** para voltar, rode `database/33_desfazer.sql`. Não precisa mexer no código.
 - **Arquivo 32:** para voltar à criação livre de instituições, rode `database/32_desfazer.sql` **e** envie o código anterior. Não apaga nada.
 - **Banco:** os arquivos SQL só acrescentam. O código antigo ignora o que não usa, então não é preciso apagar nada para voltar.
 - **Não apague tabelas:** a auditoria e o histórico se perderiam.

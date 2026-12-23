@@ -66,10 +66,10 @@ conta. Por isso ela fica só nos Secrets do Streamlit, nunca no GitHub.
 | F — Administrador da plataforma | Faz só as operações globais; não entra nos painéis nem vê pacientes; não vem da escolha de perfil, do nome nem de gravação pelo app |
 | Violações | Chaves públicas (anon/authenticated) sem acesso a tabelas e funções; nenhuma função do app aberta ao público; nenhuma função muda papel de membro; ids inventados recusados; telas abertas pelo endereço (`?aba=organizacao`, `?aba=plataforma`) não mostram nada (roteiro de navegador) |
 
-### Falha conhecida (leve)
+### Falha leve corrigida (arquivo 33)
 
-`org_remover_membro`: quem **não** faz parte de uma instituição consegue "sair" dela chamando a função direto.
-Ninguém é removido e nada é exposto, mas fica um registro falso ("membro removido") na atividade daquela
-instituição. Só dá para fazer com a chave do servidor (a tela sempre usa as instituições da própria pessoa).
-O teste `test_violacao_sair_de_instituicao_alheia_nao_suja_a_auditoria` está marcado como falha conhecida
-até a correção (arquivo 33, aguardando aprovação).
+`org_remover_membro`: quem **não** fazia parte de uma instituição conseguia "sair" dela chamando a função
+direto, e um administrador conseguia "remover" quem não era de lá. Ninguém era removido, mas ficava um
+registro falso ("membro removido") na atividade da instituição. Desde o arquivo `33_sair_instituicao.sql`
+as duas chamadas são recusadas (teste `test_violacao_sair_de_instituicao_alheia_nao_suja_a_auditoria`).
+Para desfazer: `33_desfazer.sql`.

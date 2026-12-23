@@ -161,6 +161,14 @@ checagens(ordem, item, situacao, detalhe) as (
                    || ' para conferir. Confira em Rede › Administração do Dose Certa: marque como conferida '
                    || 'ou desative (nada é apagado).' end
   union all
+  -- 5h. "sair da instituição" só para quem faz parte (arquivo 33)
+  select 5, 'Saída de instituição conferida',
+         case when (select prosrc from pg_proc where oid = to_regprocedure('public.org_remover_membro(uuid,uuid,uuid)'))
+                   like '%não faz parte desta instituição%' then 'OK' else 'ATENÇÃO' end,
+         case when (select prosrc from pg_proc where oid = to_regprocedure('public.org_remover_membro(uuid,uuid,uuid)'))
+                   like '%não faz parte desta instituição%'
+                then 'só quem é membro sai; ninguém grava saída falsa na atividade da instituição'
+              else 'Rode o arquivo database/33_sair_instituicao.sql' end  union all
   -- 6. modo da autorização e se já dá para bloquear
   select 6, 'Modo da autorização',
          case when coalesce((select valor from configuracoes where chave = 'autorizacao_modo'), 'observar') = 'bloquear'

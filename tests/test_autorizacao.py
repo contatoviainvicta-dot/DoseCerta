@@ -403,13 +403,22 @@ def test_violacao_app_so_chama_funcoes_de_instituicao_e_plataforma(b):
             b.repo().rpc_org(nome, {})
 
 
-@pytest.mark.xfail(strict=True, reason="FALHA LEVE encontrada na Fase 3: org_remover_membro aceita 'sair' de "
-                   "instituição da qual a pessoa não faz parte e grava um registro falso na auditoria dela. "
-                   "Ninguém é removido e nada é exposto. Correção proposta: arquivo 33.")
 def test_violacao_sair_de_instituicao_alheia_nao_suja_a_auditoria(b):
     c = _cenario(b)
     antes = len(b.cliente.table("auditoria_acessos").select("id").eq("organizacao_id", c["b"]).execute().data)
     with pytest.raises(ErroConta):
         _direto(b, "org_remover_membro", p_ator=c["adm_a"], p_org=c["b"], p_membro=c["adm_a"])
+    with pytest.raises(ErroConta, match="não é membro"):    # administrador "removendo" quem não é de lá
+        org.remover_membro(b.repo(), c["adm_b"], c["b"], c["cuid_a"])
     depois = len(b.cliente.table("auditoria_acessos").select("id").eq("organizacao_id", c["b"]).execute().data)
     assert depois == antes
+    assert org.minhas(b.repo(), c["cuid_a"])                 # e ninguém de verdade foi tirado de lugar nenhum
+
+
+def test_sair_da_propria_instituicao_continua_funcionando(b):
+    c = _cenario(b)
+    org.remover_membro(b.repo(), c["cuid_a"], c["a"], c["cuid_a"])
+    assert org.minhas(b.repo(), c["cuid_a"]) == []
+    assert montar(b.repo(), c["cuid_a"], c["pac_a"]) is None
+    with pytest.raises(ErroConta, match="pelo menos um administrador"):
+        org.remover_membro(b.repo(), c["adm_a"], c["a"], c["adm_a"])

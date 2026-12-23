@@ -51,7 +51,9 @@ dosecerta/
 │   ├── 30_org_historico.sql    # histórico de atribuições e trava contra atribuição duplicada
 │   ├── 31_onboarding.sql       # progresso da configuração inicial guiada (sem dados de saúde)
 │   ├── 32_plataforma.sql       # só quem a plataforma autorizou cria instituição
-│   └── 32_desfazer.sql         # volta o 32 (só se precisar desfazer)
+│   ├── 32_desfazer.sql         # volta o 32 (só se precisar desfazer)
+│   ├── 33_sair_instituicao.sql # "sair da instituição" só para quem é membro
+│   └── 33_desfazer.sql         # volta o 33 (só se precisar desfazer)
 ├── docs/
 │   ├── PRODUCAO.md             # instalar, atualizar, segredos, bloqueio, rollback, manutenção
 │   ├── BANCO.md                # o que cada arquivo SQL faz e a ordem de rodar de novo

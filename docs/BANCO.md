@@ -42,6 +42,7 @@ Cada arquivo é rodado no **Supabase › SQL Editor › New query › colar › 
 | `30_org_historico.sql` | **Etapa 4.** Histórico de atribuições e trava contra atribuição duplicada | |
 | `31_onboarding.sql` | **Onboarding.** Guarda só o progresso da configuração inicial de cada conta (perfil, etapa, o que pulou) | Sem ele, o app usa a tela de boas-vindas antiga |
 | `32_plataforma.sql` | **Permissões.** Administração da plataforma e autorização para criar instituição. `org_criar` passa a recusar quem não foi autorizado | Sem ele, ninguém cria instituição pelo app (o app pergunta ao banco e, sem resposta, a resposta é não). Para voltar ao jeito antigo: `32_desfazer.sql` |
+| `33_sair_instituicao.sql` | **Correção.** "Sair da instituição" só para quem é membro; administrador não "remove" quem não é de lá. Evita registro falso na atividade da instituição | Sem ele, o app funciona igual. Para voltar: `33_desfazer.sql` |
 
 ## Se rodar de novo um arquivo antigo
 

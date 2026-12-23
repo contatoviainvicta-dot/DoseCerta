@@ -181,6 +181,7 @@ O app tem dois modos para quem acompanha um paciente:
 | `test_auditoria_seguranca.py` | Falha na consulta de permissões, banco fora do ar, perfil mínimo, identidade do cuidador, teto por papel |
 | `test_revisao_permissoes.py` | Permissões padrão, revisão dos vínculos antigos, e-mails mascarados |
 | `test_central_lote.py` | Central em lote igual ao jeito antigo, com o número de consultas fixo |
+| `test_autorizacao.py` | Cenários A a F (paciente, familiar, cuidador, profissional, administrador da instituição, administrador da plataforma) e tentativas de violação: funções chamadas direto, ids trocados ou inventados, chaves públicas lendo tabelas e executando funções, mudar o próprio papel (precisa também de `DOSECERTA_TESTE_PG`) |
 | `test_plataforma.py` | Criação de instituição recusada para paciente, familiar, cuidador e profissional (no serviço e direto no banco); funções da plataforma só para o administrador dela; desativar corta o acesso; instituições antigas (precisa também de `DOSECERTA_TESTE_PG`) |
 | `test_onboarding.py` | Configuração inicial: os três caminhos, contas antigas, retomar, pular, falhas, convites, revogação (lista em `docs/ONBOARDING.md`) |
 

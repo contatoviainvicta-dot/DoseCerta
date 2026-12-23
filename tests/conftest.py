@@ -80,6 +80,15 @@ class Ambiente:
         subprocess.run(["psql", PG, "-qtAc", f"insert into public.administradores_plataforma (usuario_id) "
                         f"values ('{uid}') on conflict do nothing"], check=True, capture_output=True)
 
+    def sql_como(self, papel: str, comando: str) -> str:
+        """Roda um comando no banco de teste com o papel dado (ex.: anon). Devolve '' se deu certo ou o erro."""
+        if not PG:
+            pytest.skip("precisa de DOSECERTA_TESTE_PG (Postgres de teste)")
+        assert papel in ("anon", "authenticated", "service_role")
+        r = subprocess.run(["psql", PG, "-v", "ON_ERROR_STOP=1", "-qtAc",
+                            f"begin; set local role {papel}; {comando}; rollback;"], capture_output=True, text=True)
+        return "" if r.returncode == 0 else r.stderr.strip()
+
     def vincular(self, paciente: str, cuidador: str) -> None:
         codigo = compartilhar.gerar_convite(self.repo(), paciente)
         assert compartilhar.aceitar(self.repo(), codigo, cuidador) == paciente

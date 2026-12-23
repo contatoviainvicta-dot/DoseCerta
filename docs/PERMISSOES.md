@@ -53,3 +53,23 @@ login exige um plano de migração separado (`docs/ESTUDO_SUPABASE_AUTH.md`).
 
 **Limite conhecido:** se a chave `service_role` vazar, quem a tiver pode chamar as funções em nome de qualquer
 conta. Por isso ela fica só nos Secrets do Streamlit, nunca no GitHub.
+
+## Testes (`tests/test_autorizacao.py` e `tests/test_plataforma.py`)
+
+| Cenário | O que é testado |
+|---|---|
+| A — Paciente | Usa a própria área e cadastra remédio; não cria, não vê e não administra instituição (direto no banco); não usa funções da plataforma |
+| B — Familiar | Vê o paciente conforme as permissões; sem vínculo, nada; não cria, não vê e não administra instituição, nem a do paciente que acompanha |
+| C — Cuidador individual | Registra dose, não altera receita; não vira administrador; código inventado não faz entrar em instituição |
+| D — Profissional | Só vê paciente atribuído **e** autorizado, dentro do teto do papel; não administra a própria nem acessa outra; não se promove (convite de administrador recusado, novo convite não troca o papel) |
+| E — Administrador da instituição | Administra a própria; recusado em todas as funções da outra, inclusive trocando ids de equipe, membro, paciente, convite e atribuição; não vê dados de saúde; não assume a plataforma |
+| F — Administrador da plataforma | Faz só as operações globais; não entra nos painéis nem vê pacientes; não vem da escolha de perfil, do nome nem de gravação pelo app |
+| Violações | Chaves públicas (anon/authenticated) sem acesso a tabelas e funções; nenhuma função do app aberta ao público; nenhuma função muda papel de membro; ids inventados recusados; telas abertas pelo endereço (`?aba=organizacao`, `?aba=plataforma`) não mostram nada (roteiro de navegador) |
+
+### Falha conhecida (leve)
+
+`org_remover_membro`: quem **não** faz parte de uma instituição consegue "sair" dela chamando a função direto.
+Ninguém é removido e nada é exposto, mas fica um registro falso ("membro removido") na atividade daquela
+instituição. Só dá para fazer com a chave do servidor (a tela sempre usa as instituições da própria pessoa).
+O teste `test_violacao_sair_de_instituicao_alheia_nao_suja_a_auditoria` está marcado como falha conhecida
+até a correção (arquivo 33, aguardando aprovação).

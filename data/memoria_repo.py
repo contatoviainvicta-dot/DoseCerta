@@ -174,8 +174,7 @@ class MemoriaRepo:
         if not c:
             return None
         nome = self.armazem_dados.get(c["paciente_id"], {}).get("perfil", {}).get("nome", "")
-        return {"paciente_id": c["paciente_id"], "nome": nome,
-                "valido": not c["usado"] and not c.get("cancelado") and c["expira_em"] > agora()}
+        return {"paciente_id": c["paciente_id"], "nome": nome, "valido": not c["usado"] and c["expira_em"] > agora()}
 
     def _resumo_conta(self, usuario_id: str) -> dict:
         conta = self._conta(usuario_id) or {}
@@ -298,6 +297,8 @@ class MemoriaRepo:
         from data.supabase_repo import ErroBanco
         if funcao == "org_minhas":          # modo demonstração: ninguém faz parte de instituição
             return []
+        if funcao in ("plataforma_eh_admin", "pode_criar_instituicao"):   # demonstração: ninguém
+            return False
         raise ErroBanco("As instituições só funcionam com o banco de dados configurado.")
 
     def historico_acessos(self, paciente_id: str) -> list[dict]:

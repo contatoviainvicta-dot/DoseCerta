@@ -10,7 +10,8 @@ tabelas(nome, arquivo) as (values
   ('seguranca_conferencias','20'), ('permissoes_paciente','21'), ('auditoria_acessos','21'),
   ('organizacoes','23'), ('organizacao_membros','23'), ('equipes','23'), ('equipe_membros','23'),
   ('autorizacoes_institucionais','23'), ('atribuicoes_paciente','23'), ('convites_organizacao','23'),
-  ('tentativas_login','24'), ('onboarding','31')),
+  ('tentativas_login','24'), ('onboarding','31'), ('administradores_plataforma','32'),
+  ('permissoes_plataforma','32'), ('instituicoes_revisadas','32')),
 funcoes(assinatura, arquivo) as (values
   ('public.aceitar_convite(text,uuid)','22'), ('public.permissoes_padrao(text)','23'),
   ('public.historico_acessos(uuid)','22'), ('public.org_criar(uuid,text,text)','23'),
@@ -19,7 +20,10 @@ funcoes(assinatura, arquivo) as (values
   ('public.atividade_conta(uuid,integer)','24'), ('public.org_atividade(uuid,uuid,integer)','24'),
   ('public.revisao_vinculos(uuid)','27'), ('public.confirmar_vinculo(uuid,uuid)','27'),
   ('public.central_lote(uuid,uuid[],date,date,timestamptz,timestamptz)','29'),
-  ('public.org_historico_atribuicoes(uuid,uuid,integer)','30')),
+  ('public.org_historico_atribuicoes(uuid,uuid,integer)','30'), ('public.pode_criar_instituicao(uuid)','32'),
+  ('public.plataforma_eh_admin(uuid)','32'), ('public.plataforma_conceder(uuid,text)','32'),
+  ('public.plataforma_revogar(uuid,uuid)','32'), ('public.plataforma_instituicoes(uuid)','32'),
+  ('public.plataforma_ativar_instituicao(uuid,uuid,boolean)','32')),
 checagens(ordem, item, situacao, detalhe) as (
   -- 1. cada tabela existe e tem RLS ligado
   select 1, 'Tabela ' || t.nome,
@@ -112,6 +116,50 @@ checagens(ordem, item, situacao, detalhe) as (
                 then 'Não instalada: rode o arquivo database/30_org_historico.sql (se ele avisar que há atribuições '
                      || 'repetidas, retire a repetida no painel da instituição e rode de novo)'
               else 'o mesmo paciente não fica atribuído duas vezes à mesma equipe ou pessoa' end
+  union all
+  -- 5e. só quem a plataforma autorizou cria instituição (arquivo 32)
+  select 5, 'Criação de instituição protegida',
+         case when to_regprocedure('public.pode_criar_instituicao(uuid)') is not null
+               and (select prosrc from pg_proc where oid = to_regprocedure('public.org_criar(uuid,text,text)'))
+                   like '%pode_criar_instituicao%' then 'OK' else 'ATENÇÃO' end,
+         case when to_regprocedure('public.pode_criar_instituicao(uuid)') is not null
+               and (select prosrc from pg_proc where oid = to_regprocedure('public.org_criar(uuid,text,text)'))
+                   like '%pode_criar_instituicao%'
+                then 'só quem a administração da plataforma autorizou cria instituição'
+              else 'Qualquer conta pode criar instituição: rode o arquivo database/32_plataforma.sql' end
+  union all
+  -- 5f. existe ao menos um administrador da plataforma (gravado só pelo SQL Editor)
+  select 5, 'Administrador da plataforma',
+         case when to_regclass('public.administradores_plataforma') is null then 'ATENÇÃO'
+              when (xpath('/row/n/text()', query_to_xml(
+                      'select count(*) as n from public.administradores_plataforma', false, true, '')))[1]::text::int > 0
+                then 'OK' else 'ATENÇÃO' end,
+         case when to_regclass('public.administradores_plataforma') is null
+                then 'Rode o arquivo database/32_plataforma.sql'
+              when (xpath('/row/n/text()', query_to_xml(
+                      'select count(*) as n from public.administradores_plataforma', false, true, '')))[1]::text::int > 0
+                then 'cadastrado(s): ' || (xpath('/row/n/text()', query_to_xml(
+                      'select count(*) as n from public.administradores_plataforma', false, true, '')))[1]::text
+              else 'Nenhum: cadastre você com o comando do topo do arquivo 32 (troque o e-mail)' end
+  union all
+  -- 5g. instituições criadas antes da autorização e ainda não conferidas pela plataforma
+  select 5, 'Instituições criadas sem autorização',
+         case when to_regclass('public.instituicoes_revisadas') is null then 'ATENÇÃO'
+              when (xpath('/row/n/text()', query_to_xml($q$select count(*) as n from public.organizacoes o
+                      where not exists (select 1 from public.administradores_plataforma a where a.usuario_id = o.criado_por)
+                        and not exists (select 1 from public.permissoes_plataforma p where p.usuario_id = o.criado_por
+                                          and p.permissao = 'criar_instituicao' and p.concedida_em <= o.criado_em)
+                        and not exists (select 1 from public.instituicoes_revisadas r where r.organizacao_id = o.id)$q$,
+                      false, true, '')))[1]::text::int = 0 then 'OK' else 'ATENÇÃO' end,
+         case when to_regclass('public.instituicoes_revisadas') is null then 'Rode o arquivo database/32_plataforma.sql'
+              else (xpath('/row/n/text()', query_to_xml($q$select count(*) as n from public.organizacoes o
+                      where not exists (select 1 from public.administradores_plataforma a where a.usuario_id = o.criado_por)
+                        and not exists (select 1 from public.permissoes_plataforma p where p.usuario_id = o.criado_por
+                                          and p.permissao = 'criar_instituicao' and p.concedida_em <= o.criado_em)
+                        and not exists (select 1 from public.instituicoes_revisadas r where r.organizacao_id = o.id)$q$,
+                      false, true, '')))[1]::text
+                   || ' para conferir. Confira em Rede › Administração do Dose Certa: marque como conferida '
+                   || 'ou desative (nada é apagado).' end
   union all
   -- 6. modo da autorização e se já dá para bloquear
   select 6, 'Modo da autorização',

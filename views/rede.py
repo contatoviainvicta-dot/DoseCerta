@@ -13,7 +13,7 @@ from ui.componentes import chip, e, html, svg, titulo_tela
 from ui.dialogos import editar_cuidador
 from services.autenticacao import SENHA_MINIMA, ErroConta, desconectar_outros, trocar_senha
 from ui.sessao import conta_ativa, sair, token_atual, usuario_atual
-from views import auditoria, compartilhar, onboarding, organizacao, telegram
+from views import auditoria, compartilhar, onboarding, organizacao, plataforma, telegram
 
 
 def _salvar(repo, campo: str, chave: str) -> None:
@@ -85,6 +85,7 @@ def render(repo, perfil: Perfil) -> None:
     compartilhar.render(ativa)
     if propria and not modo_demonstracao():
         organizacao.cartao()
+        plataforma.cartao()
     if propria:
         onboarding.cartao_rever((usuario_atual() or {}).get("id", ""))
 

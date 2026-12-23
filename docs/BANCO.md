@@ -41,6 +41,7 @@ Cada arquivo é rodado no **Supabase › SQL Editor › New query › colar › 
 | `29_central_lote.sql` | **Etapa 3.** Central de cuidados lendo todos os pacientes numa consulta | Sem ele, a Central fica mais lenta, mas funciona |
 | `30_org_historico.sql` | **Etapa 4.** Histórico de atribuições e trava contra atribuição duplicada | |
 | `31_onboarding.sql` | **Onboarding.** Guarda só o progresso da configuração inicial de cada conta (perfil, etapa, o que pulou) | Sem ele, o app usa a tela de boas-vindas antiga |
+| `32_plataforma.sql` | **Permissões.** Administração da plataforma e autorização para criar instituição. `org_criar` passa a recusar quem não foi autorizado | Sem ele, ninguém cria instituição pelo app (o app pergunta ao banco e, sem resposta, a resposta é não). Para voltar ao jeito antigo: `32_desfazer.sql` |
 
 ## Se rodar de novo um arquivo antigo
 

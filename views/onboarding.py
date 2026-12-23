@@ -15,6 +15,7 @@ from core.onboarding import ETAPAS, PERFIS, Estado
 from core.tempo import hoje
 from data import modo_demonstracao, obter_repositorio
 from services import onboarding as servico
+from services import plataforma
 from services.autorizador import DESCRICAO, AcessoNegado
 from services.contexto import VerificacaoIndisponivel
 from services.exemplo import carregar_exemplo
@@ -298,6 +299,11 @@ def _instituicoes() -> list[dict]:
     return servico.instituicoes(obter_repositorio(), _uid())
 
 
+def _pode_criar() -> bool:
+    """Autorização da plataforma para criar instituição (a escolha de perfil não dá isso)."""
+    return plataforma.pode_criar_instituicao(obter_repositorio(), _uid())
+
+
 def _nome_papel(papel: str) -> str:
     from services import organizacoes
     return compartilhar.PAPEIS[papel][0] if papel in compartilhar.PAPEIS else organizacoes.nome_papel(papel)
@@ -312,6 +318,9 @@ def _modo(estado: Estado) -> None:
                "e organizar a equipe.", (servico.avancar_para, estado, "instituicao")),
               ("sem", "relogio", "Ainda não tenho código", "Vou receber depois. Termino a configuração agora.",
                (servico.avancar_para, estado, "conclusao"))]
+    pode_criar = _pode_criar()     # só quem a plataforma autorizou vê "Vou administrar uma instituição"
+    if not pode_criar:
+        opcoes = [o for o in opcoes if o[0] != "admin"]
     for chave, icone, titulo, texto, acao in opcoes:
         with st.container(key=f"card_onb_modo_{chave}"):
             html(f'<div class="dc" style="display:flex;gap:.75rem;align-items:flex-start">'
@@ -321,6 +330,8 @@ def _modo(estado: Estado) -> None:
                       type="primary" if chave == "instituicao" else "secondary")
     st.caption("Escolher não libera nenhum paciente: o acesso vem do convite do paciente ou da autorização "
                "que ele dá à instituição.")
+    if not pode_criar:
+        st.caption("Para cadastrar uma instituição, peça autorização à equipe do Dose Certa.")
     st.button("Voltar", width="stretch", key="onb_voltar", icon=":material/arrow_back:",
               on_click=_voltar, args=(estado,))
 
@@ -364,11 +375,14 @@ def _codigo(estado: Estado) -> None:
 
 
 def _instituicao(estado: Estado) -> None:
+    admin = [o for o in _instituicoes() if o["papel"] == "admin_institucional"]
     if modo_demonstracao():
         st.info("No modo demonstração não dá para criar instituição. Ela funciona com o banco de dados configurado.")
+    elif not admin and not _pode_criar():
+        st.info("Para cadastrar uma instituição, peça autorização à equipe do Dose Certa. "
+                "Você pode continuar e usar o app normalmente enquanto isso.")
     else:
         organizacao.cartao()
-    admin = [o for o in _instituicoes() if o["papel"] == "admin_institucional"]
     if admin:
         st.caption("Na tela final, toque em **Abrir o painel** para gerar códigos para a equipe e para os pacientes.")
     st.button("Continuar", type="primary", width="stretch", key="onb_continuar", icon=":material/arrow_forward:",

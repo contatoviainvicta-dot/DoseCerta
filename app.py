@@ -14,7 +14,7 @@ from ui.estilo import aplicar_estilo  # noqa: E402
 from ui.sessao import escolher_conta, sincronizar, trocar_conta  # noqa: E402
 from views.compartilhar import aceitar_codigo, cartao_convite  # noqa: E402
 from ui.vigia import vigia  # noqa: E402
-from views import calendario, central, estoque, hoje, login, organizacao, rede, relatorios  # noqa: E402
+from views import calendario, central, estoque, hoje, login, organizacao, plataforma, rede, relatorios  # noqa: E402
 from views import onboarding as onboarding_tela  # noqa: E402
 from services import onboarding as onboarding_servico  # noqa: E402
 from core.onboarding import ESTADO_CONCLUIDO  # noqa: E402
@@ -132,12 +132,12 @@ def main() -> None:
     if "aba" not in st.session_state:
         st.session_state["aba"] = st.query_params.get("aba", "hoje")
     aba = st.session_state["aba"]
-    if aba not in ABAS and not (aba == "central" and len(contas) > 1) and aba != "organizacao":
+    if aba not in ABAS and not (aba == "central" and len(contas) > 1) and aba not in ("organizacao", "plataforma"):
         aba = "hoje"
-    if aba == "organizacao" and not ativa.get("propria"):
+    if aba in ("organizacao", "plataforma") and not ativa.get("propria"):
         aba = "hoje"
     sem_tratamento = onb is not None and ativa.get("propria") and not perfil.iniciado_em
-    if not perfil.iniciado_em and aba not in ("central", "organizacao") and not (sem_tratamento and aba == "rede"):
+    if not perfil.iniciado_em and aba not in ("central", "organizacao", "plataforma") and not (sem_tratamento and aba == "rede"):
         aba = "hoje"
 
     if st.session_state.pop("_negado", None):            # operação bloqueada: não mostra "salvo"
@@ -160,6 +160,8 @@ def main() -> None:
             central.render(usuario, contas)
         elif aba == "organizacao":                       # painel do administrador (o banco confere)
             organizacao.render_painel()
+        elif aba == "plataforma":                        # administração da plataforma (o banco confere)
+            plataforma.render()
         elif sem_tratamento and aba == "hoje":
             onboarding_tela.inicio_sem_tratamento(onb, contas)   # familiar/profissional sem remédios próprios
         else:
@@ -172,9 +174,7 @@ def main() -> None:
     if perfil.iniciado_em:
         try:
             n = len(precisam_reposicao([Medicamento.de_dict(m) for m in repo.listar_medicamentos()]))
-        except AcessoNegado:                             # só o número na aba: não deixa aviso para a próxima tela
-            st.session_state.pop("_aviso_erro", None)
-            st.session_state.pop("_negado", None)
+        except AcessoNegado:
             n = 0
         with st.container(key="nav", horizontal=True):
             for chave, (titulo, icone, _) in ABAS.items():

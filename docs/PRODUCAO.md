@@ -15,7 +15,7 @@ Para quem vai colocar o DoseCerta no ar pela primeira vez.
 1. **Supabase:** crie um projeto em supabase.com.
 2. **Supabase › SQL Editor:** rode os arquivos da pasta `database` **um por um, em ordem**:
    - de `01_schema.sql` até `24_auditoria.sql`;
-   - depois de `26_teto_papeis.sql` até `31_onboarding.sql`.
+   - depois de `26_teto_papeis.sql` até `32_plataforma.sql` (o `32_desfazer.sql` **não**: só para voltar atrás).
    - O `25` fica para o passo 6.
 3. **Supabase › Project Settings › API:** copie a **Project URL** e a chave **service_role**.
 4. **GitHub:** envie todos os arquivos do projeto, mantendo as pastas. **Nunca** envie `.streamlit/secrets.toml`.
@@ -23,7 +23,15 @@ Para quem vai colocar o DoseCerta no ar pela primeira vez.
    - escolha o repositório, o arquivo `app.py` e o **Python 3.12**;
    - em **Secrets**, cole o `SUPABASE_URL` e o `SUPABASE_KEY` (veja a seção C);
    - clique em **Deploy**.
-6. **Supabase:** rode `database/25_verificacao.sql`. Tudo deve aparecer **OK**, menos "Modo da autorização" (veja a seção D).
+6. **Supabase › SQL Editor:** cadastre você como administrador da plataforma (troque o e-mail pelo da sua conta, criada no app):
+
+   ```sql
+   insert into public.administradores_plataforma (usuario_id)
+   select id from public.usuarios where lower(email) = lower('seu-email@exemplo.com')
+   on conflict do nothing;
+   ```
+
+   **Supabase:** rode `database/25_verificacao.sql`. Tudo deve aparecer **OK**, menos "Modo da autorização" (veja a seção D).
 7. **Ligue o bloqueio logo de início:** numa conta nova não há vínculos antigos.
 
    ```sql
@@ -41,7 +49,7 @@ Para quem já tem o DoseCerta no ar e recebe um pacote novo.
 1. **Faça uma cópia de segurança.** Supabase › Database › Backups. No plano gratuito, use Table Editor › Export.
 2. **Supabase › SQL Editor:** rode os arquivos SQL **novos** do pacote, em ordem de número.
    - Rode o SQL **antes** de enviar o código: o código novo conta com as funções novas.
-   - Se não lembrar quais já rodou, rode todos de 01 a 31, **pulando o 25** (ele fica para o passo 5). É seguro.
+   - Se não lembrar quais já rodou, rode todos de 01 a 32 (menos o `32_desfazer.sql`). É seguro.
 3. **GitHub:** envie os arquivos do pacote, **cada um na sua pasta**.
    - **Cuidado com nomes iguais em pastas diferentes:** `compartilhar.py`, `registros.py` e `auditoria.py` existem na `services` e na `views`.
    - **Cuidado com nomes parecidos:** `organizacoes.py` fica na `services`, e `organizacao.py` na `views`.
@@ -58,6 +66,7 @@ Para quem já tem o DoseCerta no ar e recebe um pacote novo.
 | 29 | Sim (etapa 3) | Central de cuidados mais rápida, com busca, filtros e páginas |
 | 30 | Sim (etapa 4) | Painel da instituição com pendências e histórico |
 | 31 | Sim (onboarding) | Conta nova passa pela configuração inicial guiada. Quem já usa o app não vê nada diferente, só o cartão "Configuração inicial" em Rede |
+| 32 | Sim (permissões) | Só quem a administração da plataforma autorizou cria instituição. Paciente, familiar e cuidador sem instituição deixam de ver o cartão "Instituições". **Depois de rodar, cadastre você como administrador da plataforma** (seção I) |
 
 ---
 
@@ -112,9 +121,12 @@ O app tem dois modos para quem acompanha um paciente:
 - **Código:** cada etapa tem uma marca no Git:
   - `v2-estavel`;
   - `fase-1` … `fase-5`;
-  - `auditoria-etapa-1` … `auditoria-etapa-4`.
+  - `auditoria-etapa-1` … `auditoria-etapa-5`;
+  - `onboarding-fase-2` … `onboarding-fase-5`;
+  - `permissoes-fase-2` ….
 
   Para voltar, envie de novo ao GitHub os arquivos do pacote anterior e faça Reboot.
+- **Arquivo 32:** para voltar à criação livre de instituições, rode `database/32_desfazer.sql` **e** envie o código anterior. Não apaga nada.
 - **Banco:** os arquivos SQL só acrescentam. O código antigo ignora o que não usa, então não é preciso apagar nada para voltar.
 - **Não apague tabelas:** a auditoria e o histórico se perderiam.
 
@@ -134,6 +146,8 @@ O app tem dois modos para quem acompanha um paciente:
 | Identidade | Todo registro guarda quem fez. Registro sem autor é recusado, nunca sai em nome do paciente |
 | E-mails mascarados | Quem acompanha vê os outros como `ca•••@gmail.com` |
 | Instituições | O administrador não vê dados de saúde. O profissional só vê pacientes atribuídos que autorizaram |
+| Criação de instituição | Só quem a administração da plataforma autorizou. Conferido na tela, no serviço e no banco (arquivo 32). A escolha "Profissional" no cadastro não dá permissão nenhuma |
+| Administração da plataforma | Gravada só pelo SQL Editor (o app nem consegue gravar). Não entra nos painéis e não vê pacientes |
 | Banco | RLS ligado sem políticas. As chaves públicas não têm permissão em tabela nem em função (arquivo 28) |
 | Auditoria só de inclusão | `auditoria_acessos` não aceita alterar nem apagar. Não guarda valores de saúde |
 
@@ -167,4 +181,36 @@ O app tem dois modos para quem acompanha um paciente:
 | `test_auditoria_seguranca.py` | Falha na consulta de permissões, banco fora do ar, perfil mínimo, identidade do cuidador, teto por papel |
 | `test_revisao_permissoes.py` | Permissões padrão, revisão dos vínculos antigos, e-mails mascarados |
 | `test_central_lote.py` | Central em lote igual ao jeito antigo, com o número de consultas fixo |
+| `test_plataforma.py` | Criação de instituição recusada para paciente, familiar, cuidador e profissional (no serviço e direto no banco); funções da plataforma só para o administrador dela; desativar corta o acesso; instituições antigas (precisa também de `DOSECERTA_TESTE_PG`) |
 | `test_onboarding.py` | Configuração inicial: os três caminhos, contas antigas, retomar, pular, falhas, convites, revogação (lista em `docs/ONBOARDING.md`) |
+
+---
+
+## I. Administração da plataforma (arquivo 32)
+
+**Quem é:** a pessoa responsável pelo Dose Certa (você). É diferente do administrador de uma instituição.
+
+**Como cadastrar** (só pelo Supabase › SQL Editor; o app não consegue fazer isso):
+
+```sql
+insert into public.administradores_plataforma (usuario_id)
+select id from public.usuarios where lower(email) = lower('seu-email@exemplo.com')
+on conflict do nothing;
+```
+
+Depois, no app: **Rede › Administração do Dose Certa › Abrir administração**.
+
+**O que dá para fazer lá:**
+- **Autorizar alguém a criar instituições:** digite o e-mail da conta da pessoa (ela precisa já ter conta).
+- **Retirar a autorização:** a pessoa não cria instituições novas; as que já administra continuam.
+- **Conferir instituições antigas:** as criadas antes do arquivo 32, por quem não tinha autorização, aparecem com a marca "Criada sem autorização". Se for legítima, toque em **Marcar como conferida**. Se for falsa, **Desativar**.
+- **Desativar ou reativar uma instituição:** desativada, a equipe perde na hora o acesso aos pacientes, o painel e os códigos param. Nada é apagado.
+
+**O que a administração da plataforma NÃO faz:** não entra no painel das instituições, não vê pacientes, não vê dados de saúde.
+
+**Para tirar alguém da administração da plataforma** (SQL Editor):
+
+```sql
+delete from public.administradores_plataforma
+ where usuario_id = (select id from public.usuarios where lower(email) = lower('email@exemplo.com'));
+```

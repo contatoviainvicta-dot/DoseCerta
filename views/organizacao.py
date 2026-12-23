@@ -13,6 +13,7 @@ from core.tempo import para_datetime
 from core.config import FUSO
 from data import obter_repositorio
 from services import organizacoes as org
+from services import plataforma
 from services.autenticacao import ErroConta
 from services.compartilhar import _hash, link_convite
 from ui.componentes import chip, e, html, secao, svg, titulo_tela
@@ -125,16 +126,25 @@ def _membro(o: dict) -> None:
 
 
 def cartao() -> None:
-    """Na tela Rede, conta própria: instituições que atendem você e de que você faz parte."""
+    """Na tela Rede, conta própria: instituições que atendem você e de que você faz parte.
+
+    Só aparece para quem tem relação com alguma instituição (paciente atendido ou membro) ou foi
+    autorizado pela plataforma a criar uma. Paciente, familiar e cuidador sem instituição não veem nada.
+    """
     base, eu = obter_repositorio(), _eu()
+    try:
+        como_paciente = org.do_paciente(base, eu)
+        como_membro = org.minhas(base, eu)
+    except ErroConta as erro:
+        with st.container(key="card_instituicoes"):
+            st.subheader("Instituições")
+            st.caption(str(erro))
+        return
+    pode_criar = plataforma.pode_criar_instituicao(base, eu)     # o banco confere de novo ao criar
+    if not (como_paciente or como_membro or pode_criar):
+        return
     with st.container(key="card_instituicoes"):
         st.subheader("Instituições")
-        try:
-            como_paciente = org.do_paciente(base, eu)
-            como_membro = org.minhas(base, eu)
-        except ErroConta as erro:
-            st.caption(str(erro))
-            return
         if como_paciente:
             st.markdown("**Que atendem você**")
             for o in como_paciente:
@@ -149,6 +159,8 @@ def cartao() -> None:
             st.write("Clínicas, casas de repouso e empresas de cuidadores podem organizar equipes para "
                      "acompanhar pacientes. Recebeu um código de uma instituição? Digite em "
                      "**Conta compartilhada**, acima.")
+        if not pode_criar:
+            return
         with st.popover("Criar uma instituição", width="stretch", icon=":material/add_business:"):
             with st.form("form_criar_org", border=False, clear_on_submit=True):
                 st.text_input("Nome", max_chars=80, key="org_novo_nome", placeholder="Ex.: Clínica Bem Viver")

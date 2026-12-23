@@ -41,6 +41,7 @@ def _paciente(b, adm, org_id, nome="ana", autorizar=True, permissoes=None):
 
 def _clinica(b, nome="Clínica"):
     adm = b.conta("adm")
+    b.autorizar_criar(adm)                  # a plataforma autorizou (arquivo 32)
     return adm, org.criar(b.repo(), adm, nome, "clinica")
 
 
@@ -256,7 +257,7 @@ def test_auditoria_institucional_sem_dados_clinicos(b):
 def test_memoria_avisa_que_precisa_do_banco(amb):
     if amb.tipo != "memoria":
         pytest.skip("só no modo demonstração")
-    with pytest.raises(ErroConta, match="banco"):
+    with pytest.raises(ErroConta, match="autorização"):     # demonstração: ninguém cria instituição
         org.criar(amb.repo(), amb.conta("x"), "Clínica", "clinica")
     assert montar(amb.repo(), amb.conta("a"), amb.conta("b")) is None
 

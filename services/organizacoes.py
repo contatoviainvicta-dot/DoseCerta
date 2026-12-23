@@ -84,6 +84,8 @@ def criar(base, quem: str, nome: str, tipo: str) -> str:
         raise ErroConta("Digite o nome da instituição (de 2 a 80 letras).")
     if tipo not in TIPOS:
         raise ErroConta("Tipo inválido.")
+    from services import plataforma        # só quem a plataforma autorizou (o banco confere de novo)
+    plataforma.exigir_criar_instituicao(base, quem)
     return str(_chamar(base, "org_criar", p_ator=_quem(quem), p_nome=nome, p_tipo=tipo))
 
 

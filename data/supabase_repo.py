@@ -135,13 +135,13 @@ class SupabaseRepo:
 
     def ver_convite(self, codigo_hash: str) -> dict | None:
         """Devolve paciente_id, nome, valido (sem gastar o código)."""
-        r = (self._t("convites").select("*").eq("codigo_hash", codigo_hash)
+        r = (self._t("convites").select("paciente_id,expira_em,usado_em").eq("codigo_hash", codigo_hash)
              .limit(1).execute())
         if not r.data:
             return None
         c = r.data[0]
         p = self._t("perfis").select("nome").eq("usuario_id", c["paciente_id"]).limit(1).execute()
-        valido = not c["usado_em"] and not c.get("cancelado_em") and para_datetime(c["expira_em"]) > agora()
+        valido = not c["usado_em"] and para_datetime(c["expira_em"]) > agora()
         return {"paciente_id": str(c["paciente_id"]), "nome": (p.data[0]["nome"] if p.data else "") or "",
                 "valido": valido}
 
@@ -216,8 +216,9 @@ class SupabaseRepo:
         return self.c.rpc("atendentes_institucionais", {"p_paciente": paciente_id}).execute().data or []
 
     def rpc_org(self, funcao: str, params: dict):
-        """Chama só as funções de instituição (org_* e paciente_*). O erro vem com a mensagem do banco."""
-        if not funcao.startswith(("org_", "paciente_")):
+        """Chama só as funções de instituição e da plataforma (org_*, paciente_*, plataforma_*,
+        pode_criar_instituicao). O erro vem com a mensagem do banco."""
+        if not (funcao.startswith(("org_", "paciente_", "plataforma_")) or funcao == "pode_criar_instituicao"):
             raise ValueError(funcao)
         try:
             return self.c.rpc(funcao, params).execute().data

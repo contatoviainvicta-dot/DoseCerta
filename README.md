@@ -6,6 +6,7 @@ Gestão de medicamentos para pacientes crônicos e cuidadores.
 - **Instalar numa conta nova ou atualizar:** `docs/PRODUCAO.md` (passo a passo, segredos, ligar o bloqueio, volta atrás).
 - **O que cada arquivo SQL faz:** `docs/BANCO.md`.
 - **Configuração inicial guiada (onboarding):** `docs/ONBOARDING.md`.
+- **Permissões e acesso institucional:** `docs/PERMISSOES.md`.
 
 ## Estrutura
 
@@ -48,7 +49,9 @@ dosecerta/
 │   ├── 28_fechar_acesso_publico.sql # chaves públicas sem permissão em tabelas (2ª tranca além do RLS)
 │   ├── 29_central_lote.sql     # Central de cuidados lendo todos os pacientes numa consulta
 │   ├── 30_org_historico.sql    # histórico de atribuições e trava contra atribuição duplicada
-│   └── 31_onboarding.sql       # progresso da configuração inicial guiada (sem dados de saúde)
+│   ├── 31_onboarding.sql       # progresso da configuração inicial guiada (sem dados de saúde)
+│   ├── 32_plataforma.sql       # só quem a plataforma autorizou cria instituição
+│   └── 32_desfazer.sql         # volta o 32 (só se precisar desfazer)
 ├── docs/
 │   ├── PRODUCAO.md             # instalar, atualizar, segredos, bloqueio, rollback, manutenção
 │   ├── BANCO.md                # o que cada arquivo SQL faz e a ordem de rodar de novo

@@ -124,3 +124,4 @@
    Dentro de uma grade, cada coluna tem largura mínima e desce para a linha de baixo no celular. */
 [class*="st-key-grade_"] [data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;row-gap:var(--dc-s3)!important}
 [class*="st-key-grade_"] [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{flex:1 1 min(100%,20rem)!important;min-width:min(100%,20rem)!important}
+.dc-pat .bd .dc-status,.dc-opc .bd .dc-status{white-space:normal;text-align:left}

@@ -10,7 +10,7 @@ from data import modo_demonstracao, obter_repositorio
 from services import onboarding
 from services.autenticacao import (CODIGO_VALIDADE_MIN, SENHA_MINIMA, ErroConta, cadastrar, entrar,
                                    enviar_codigo, redefinir_com_codigo)
-from ui.componentes import html, svg
+from ui.componentes import e, grade, html, largura_ampla, painel_marca
 from ui.estilo import aplicar_estilo
 from ui.sessao import iniciar_sessao
 
@@ -110,11 +110,24 @@ def _form_criar(repo) -> None:
     st.caption("Anote sua senha em um lugar seguro: você vai usá-la sempre que entrar.")
 
 
+_BENEFICIOS = [("sino", "Lembra a hora de cada remédio, no app e no Telegram."),
+               ("capsula", "Conta as caixas e avisa antes de acabar."),
+               ("coracao", "Família e cuidadores acompanham pelo celular deles, com a sua permissão.")]
+
+
 def render() -> None:
     aplicar_estilo(Perfil())
-    html(f'<div class="dc dc-login"><div class="dc-logo" aria-hidden="true">{svg("pilula", 44, 2.4)}</div>'
-         f'<h1>DoseCerta</h1><p>Seus remédios na hora certa</p></div>')
+    largura_ampla()
+    with grade("login"):
+        painel, area = st.columns([1, 1], gap="large", vertical_alignment="center")
+    with painel:
+        painel_marca("Seus remédios na hora certa", "Organize doses, caixas e quem cuida junto com você.",
+                     _BENEFICIOS, "Só vê seus dados quem você convidar. Você pode tirar o acesso quando quiser.")
+    with area:
+        _area_entrada()
 
+
+def _area_entrada() -> None:
     try:
         repo = obter_repositorio()
     except Exception:
@@ -139,6 +152,9 @@ def render() -> None:
         modo = st.segmented_control("O que você quer fazer?", list(_MODOS), format_func=_MODOS.get,
                                     default="entrar", key="modo_login", width="stretch",
                                     label_visibility="collapsed") or "entrar"
+        titulo, texto = (("Entrar na sua conta", "Use o e-mail e a senha que você cadastrou.") if modo == "entrar"
+                         else ("Criar sua conta", "São só e-mail e senha. Depois, a gente configura o app com você."))
+        html(f'<div class="dc dc-login-tt"><h2>{e(titulo)}</h2><p>{e(texto)}</p></div>')
         try:
             (_form_entrar if modo == "entrar" else _form_criar)(repo)
         except Exception as erro:  # tabela de contas ainda não criada, banco fora do ar...

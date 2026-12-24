@@ -35,8 +35,57 @@
 .st-key-alarme{position:absolute;width:1px;height:1px;overflow:hidden;opacity:0}
 
 /* ---------- tela de entrada ---------- */
-.dc-login{text-align:center;padding:2rem 0 1.2rem}
-.dc-logo{width:4.6rem;height:4.6rem;margin:0 auto .9rem;border-radius:22px;background:var(--grad);color:var(--dc-on-brand);display:flex;align-items:center;justify-content:center;box-shadow:0 10px 26px rgba(7,91,96,.28)}
-:is(.stApp,[role=dialog]) .dc-login h1{font-size:2.1rem!important;font-weight:800!important;margin:0;padding:0;color:var(--p);letter-spacing:-.03em}
-:is(.stApp,[role=dialog]) .dc-login p{color:var(--mu);font-size:1.05rem;margin:.25rem 0 0}
+/* ---------- entrada (login) ----------
+   Computador e tablet: painel Deep Teal à esquerda e cartão de entrada à direita.
+   Celular: painel compacto (logotipo e frase) em cima do cartão. */
+
+.dc-painel{background:var(--dc-hero);color:var(--dc-on-brand);border-radius:var(--dc-r-card);padding:var(--dc-s5);
+  display:flex;flex-direction:column;gap:var(--dc-s3)}
+.dc-painel .mc{display:flex;align-items:center;gap:var(--dc-s3)}
+.dc-painel .lg{width:3rem;height:3rem;border-radius:var(--dc-r-btn);background:var(--dc-on-brand);color:var(--dc-deep);
+  display:flex;align-items:center;justify-content:center;flex:none}
+.dc-painel .nm{font-size:1.45rem;font-weight:800;letter-spacing:-.025em;line-height:1}
+.dc-painel .nm span{color:var(--dc-hero-bar)}
+:is(.stApp,[role=dialog]) .dc-painel h1{color:var(--dc-on-brand)!important;font-size:var(--dc-fs-h2)!important;font-weight:var(--dc-fw-bold)!important;
+  line-height:1.2!important;margin:var(--dc-s2) 0 0!important;padding:0!important;letter-spacing:-.02em}
+:is(.stApp,[role=dialog]) .dc-painel .tx{color:var(--dc-on-deep-muted);margin:0;font-size:var(--dc-fs-body);line-height:1.45}
+.dc-painel ul{list-style:none;margin:var(--dc-s2) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--dc-s3)}
+.dc-painel li{margin:0!important;padding:0!important;display:flex;gap:var(--dc-s3);align-items:flex-start;font-size:var(--dc-fs-body);line-height:1.4;color:var(--dc-on-brand)}
+.dc-painel li .ic{flex:none;width:2.2rem;height:2.2rem;border-radius:var(--dc-r-sm);background:var(--dc-deep-active);
+  display:flex;align-items:center;justify-content:center;color:var(--dc-on-brand)}
+.dc-painel li>span:last-child{padding-top:.3rem}
+:is(.stApp,[role=dialog]) .dc-painel .rd{margin:auto 0 0!important;padding-top:var(--dc-s4);display:flex;gap:var(--dc-s2);align-items:flex-start;
+  font-size:var(--dc-fs-small);color:var(--dc-on-deep-muted);border-top:1px solid var(--dc-deep-hover)}
+.dc-painel .rd svg{flex:none;margin-top:.1rem}
+@media (max-width:767px){
+  .st-key-grade_login{margin-top:var(--dc-s3)}
+  .dc-painel{padding:var(--dc-s4);gap:var(--dc-s1)}
+  .dc-painel ul{display:none}
+  :is(.stApp,[role=dialog]) .dc-painel .rd{padding-top:var(--dc-s3)}
+  .stApp .st-key-card_login{padding:var(--dc-s4)!important}
+  :is(.stApp,[role=dialog]) .dc-painel h1{font-size:var(--dc-fs-h3)!important;margin-top:var(--dc-s2)!important}
+}
+@media (min-width:768px){.st-key-grade_login{margin-top:6vh}}
+.st-key-card_login{border-left:var(--dc-bw) solid var(--dc-line)!important;padding:var(--dc-s5)!important;box-shadow:var(--dc-shadow-2)!important}
+.dc-login-tt h2{margin:0 0 .15rem!important;padding:0!important;font-size:var(--dc-fs-h2)!important;font-weight:var(--dc-fw-bold)!important;color:var(--dc-ink)}
+.dc-login-tt p{margin:0!important;color:var(--dc-muted);font-size:var(--dc-fs-body)}
+
+/* ---------- configuração inicial (onboarding) ---------- */
+[class*="st-key-card_onb"]{border-left:var(--dc-bw) solid var(--dc-line)!important}
+.dc-etapa{margin:var(--dc-s1) 0 var(--dc-s4)}
+.dc-etapa .lin{display:flex;justify-content:space-between;gap:var(--dc-s3);font-size:var(--dc-fs-small);color:var(--dc-muted);font-weight:var(--dc-fw-medium)}
+.dc-etapa .lin .n{color:var(--dc-teal-ink);font-weight:var(--dc-fw-semi)}
+.dc-etapa .trilho{margin-top:.4rem;height:6px;background:var(--dc-soft)}
+.dc-etapa .trilho>i{background:var(--dc-teal)!important}
+:is(.stApp,[role=dialog]) .dc-etapa h1{font-size:var(--dc-fs-display)!important;font-weight:var(--dc-fw-bold)!important;line-height:1.15!important;
+  letter-spacing:-.025em;margin:var(--dc-s4) 0 0!important;padding:0!important;color:var(--dc-ink)}
+:is(.stApp,[role=dialog]) .dc-etapa .sub{margin:.35rem 0 0!important;color:var(--dc-muted);font-size:var(--dc-fs-body);line-height:1.45}
+.dc-opc{display:flex;gap:var(--dc-s3);align-items:flex-start;min-width:0}
+.dc-opc .tx{min-width:0;flex:1 1 auto}
+:is(.stApp,[role=dialog]) .dc-opc .t{margin:0!important;font-weight:var(--dc-fw-semi);font-size:var(--dc-fs-h3);color:var(--dc-ink);line-height:1.3}
+:is(.stApp,[role=dialog]) .dc-opc .d{margin:.2rem 0 0!important;color:var(--dc-muted);font-size:var(--dc-fs-body);line-height:1.45}
+.dc-opc .bd{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.45rem}
+.dc-lista{display:flex;flex-direction:column;gap:var(--dc-s3)}
+.dc-lista .it{display:flex;gap:var(--dc-s3);align-items:center}
+:is(.stApp,[role=dialog]) .dc-lista .it p{margin:0!important;font-size:var(--dc-fs-body);color:var(--dc-ink);line-height:1.4}
 .st-key-card_conta .dc-mu{word-break:break-all}

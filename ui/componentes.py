@@ -245,3 +245,32 @@ def confirmation_dialog(rotulo: str, mensagem: str, ao_confirmar, args: tuple = 
         with st.container(key=f"{'perigo' if perigo else 'confirma'}_{k}"):
             st.write(mensagem)
             st.button(confirmar, type="primary", width="stretch", key=f"ok_{k}", on_click=ao_confirmar, args=args)
+
+
+def opcao(icone: str, titulo: str, texto: str = "", selos: list[str] | None = None) -> str:
+    """Cabeçalho de um cartão de escolha (ex.: "Cuido dos meus remédios"). O botão fica logo abaixo."""
+    bd = f'<div class="bd">{"".join(selos)}</div>' if selos else ""
+    tx = f'<p class="d">{e(texto)}</p>' if texto else ""
+    return (f'<div class="dc dc-opc"><span class="dc-tile-ico">{svg(icone, 22, 2.2)}</span>'
+            f'<div class="tx"><p class="t">{e(titulo)}</p>{tx}{bd}</div></div>')
+
+
+def etapa_header(n: int, total: int, nome_etapa: str, titulo: str, texto: str = "") -> None:
+    """Topo de uma etapa guiada: "Etapa 2 de 8", barra de progresso e título."""
+    n, total = int(n), max(int(total), 1)
+    pct = max(0, min(100, round(100 * n / total)))
+    sub = f'<p class="sub">{e(texto)}</p>' if texto else ""
+    html(f'<div class="dc dc-etapa"><div class="lin"><span class="n">Etapa {n} de {total}</span>'
+         f'<span class="nm">{e(nome_etapa)}</span></div>'
+         f'<div class="dc-bar trilho" role="progressbar" aria-label="Etapa {n} de {total}" aria-valuemin="0" '
+         f'aria-valuemax="100" aria-valuenow="{pct}"><i style="width:{pct}%"></i></div>'
+         f'<h1>{e(titulo)}</h1>{sub}</div>')
+
+
+def painel_marca(titulo: str, texto: str, itens: list[tuple[str, str]], rodape: str = "") -> None:
+    """Painel Deep Teal da tela de entrada: logotipo, frase e o que o app faz (só fatos do app)."""
+    lis = "".join(f'<li><span class="ic">{svg(i, 20, 2.2)}</span><span>{e(t)}</span></li>' for i, t in itens)
+    rd = f'<p class="rd">{svg("escudo", 16, 2.2)}<span>{e(rodape)}</span></p>' if rodape else ""
+    html(f'<div class="dc dc-painel"><div class="mc"><span class="lg" aria-hidden="true">{svg("pilula", 26, 2.4)}</span>'
+         f'<span class="nm">Dose<span>Certa</span></span></div><h1>{e(titulo)}</h1><p class="tx">{e(texto)}</p>'
+         f'<ul>{lis}</ul>{rd}</div>')

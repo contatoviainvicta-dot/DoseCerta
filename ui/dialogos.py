@@ -148,7 +148,7 @@ def _conferir_seguranca(repo, med: Medicamento | None, nome: str, dose: str, pri
         return
     linhas = "\n".join(f"- **{s.titulo}:** {s.texto}" for s in meus)
     st.warning(f"Pontos para conferir com o médico ou farmacêutico:\n\n{linhas}\n\n"
-               "Você pode salvar mesmo assim. Os detalhes ficam em **Estoque › Segurança dos medicamentos**.",
+               "Você pode salvar mesmo assim. Os detalhes ficam em **Remédios › Segurança dos medicamentos**.",
                icon=":material/health_and_safety:")
 
 

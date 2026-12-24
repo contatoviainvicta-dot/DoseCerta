@@ -203,3 +203,8 @@ def test_conta_no_menu_escapa(monkeypatch):
     monkeypatch.setattr(c, "html", saida.append)
     c.nav_conta("<b>Ana</b>", "Sua conta")
     assert "<b>" not in saida[0] and "&lt;b&gt;" in saida[0]
+
+
+def test_legendas_opacas():
+    """O Streamlit deixa st.caption 40% transparente; o tema deixa opaca para manter o contraste."""
+    assert 'stCaptionContainer"]{opacity:1!important}' in css_base()

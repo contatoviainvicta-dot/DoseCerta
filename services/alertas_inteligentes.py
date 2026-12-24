@@ -124,7 +124,7 @@ def seguranca(pendentes: list) -> Alerta | None:
     return Alerta("seguranca", "1 ponto para conferir com o profissional" if n == 1
                   else f"{n} pontos para conferir com o profissional",
                   f"Envolve: {', '.join(nomes[:4])}{'…' if len(nomes) > 4 else ''}. "
-                  "Veja em Estoque › Segurança dos medicamentos.")
+                  "Veja em Remédios › Segurança dos medicamentos.")
 
 
 def calcular(doses: list[Dose], registros: list[Registro], meds: list[Medicamento], sinais: list[SinalVital],

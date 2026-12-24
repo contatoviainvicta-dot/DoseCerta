@@ -9,6 +9,8 @@
 :is(.stApp,[role=dialog]) h1,:is(.stApp,[role=dialog]) h2,:is(.stApp,[role=dialog]) h3{color:var(--ink);letter-spacing:-.02em}
 :is(.stApp,[role=dialog]) h3{font-size:1.15rem!important;line-height:1.3!important;font-weight:700!important;padding:.1rem 0 .2rem!important}
 :is(.stApp,[role=dialog]) [data-testid="stCaptionContainer"],:is(.stApp,[role=dialog]) [data-testid="stCaptionContainer"] p{color:var(--mu)!important}
+/* o Streamlit deixa as legendas 40% transparentes (contraste ~2,3:1): aqui ficam opacas (5:1) */
+:is(.stApp,[role=dialog]) [data-testid="stCaptionContainer"]{opacity:1!important}
 :is(.stApp,[role=dialog]) a{color:var(--p)}
 :is(.stApp,[role=dialog]) [data-testid="stVerticalBlock"]{gap:.75rem}
 /* espaçamento único: o Streamlit puxa cada bloco de texto 1rem para cima (contando com a margem do último

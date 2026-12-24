@@ -74,6 +74,9 @@ Foco do teclado visível (`--dc-focus`). Sem animações chamativas; "reduzir mo
 | `status_badge(texto, tom, icone)` | Selo de estado | HTML |
 | `empty_state(titulo, texto, icone)` | Lista vazia | desenha |
 | `confirmation_dialog(rotulo, mensagem, ao_confirmar, ...)` | Pede segundo toque | desenha |
+| `opcao(icone, titulo, texto, selos)` | Cabeçalho de cartão de escolha | HTML |
+| `etapa_header(n, total, nome, titulo, texto)` | Topo de etapa guiada com progresso | desenha |
+| `painel_marca(titulo, texto, itens, rodape)` | Painel Deep Teal da entrada | desenha |
 | `cartao(chave, tom)` | Cartão com botões dentro (`with cartao(...)`) | contêiner |
 | `grade(chave)` | Colunas que empilham no celular | contêiner |
 
@@ -112,3 +115,15 @@ e fechar, que confunde no celular.
 - **Selo numérico:** `nav_selo` mostra quantos remédios precisam de reposição sobre o ícone, e repete o texto
   para leitores de tela.
 - **Sem menu:** entrada, configuração inicial e avisos de erro mostram a barra do logotipo no alto.
+
+## Telas reformuladas
+
+| Etapa | Telas | O que mudou (só visual) |
+|---|---|---|
+| 3 | Entrada (login, criar conta, nova senha) | Painel Deep Teal com o que o app faz + cartão de entrada; no celular, painel compacto em cima |
+| 3 | Configuração inicial (todas as etapas) | `etapa_header`, cartões de escolha com `opcao`, pessoas com `patient_card`, selos de permissão |
+
+Regras, etapas, textos de aviso e botões continuam os mesmos.
+
+**Legendas (`st.caption`):** o Streamlit as deixa 40% transparentes (contraste ~2,3:1). O tema deixa opacas
+em todo o app, no tom secundário (5:1).

@@ -19,7 +19,7 @@ from services import plataforma
 from services.autorizador import DESCRICAO, AcessoNegado
 from services.contexto import VerificacaoIndisponivel
 from services.exemplo import carregar_exemplo
-from ui.componentes import barra, chip, e, html, svg
+from ui.componentes import chip, e, etapa_header, html, opcao, patient_card, status_badge, svg
 from ui.dialogos import editar_alergias, novo_medicamento
 from ui.sessao import sair, usuario_atual
 from views import compartilhar, organizacao, telegram
@@ -126,11 +126,7 @@ def _concluir(estado: Estado, destino: str = "hoje") -> None:
 def _cabecalho(estado: Estado) -> None:
     n, total = estado.progresso
     titulo, texto = TEXTO[estado.etapa_atual]
-    pct = round(100 * n / total)
-    html(f'<div class="dc dc-titulo" style="margin:.2rem 0 .8rem"><div class="dc-row"><span class="dc-mu" '
-         f'style="font-size:.9rem">Etapa {n} de {total}</span><span class="dc-mu" style="font-size:.9rem">'
-         f'{e(ETAPAS[estado.etapa_atual][0])}</span></div>{barra(pct, fina=True, rotulo=f"Etapa {n} de {total}")}'
-         f'<h1 style="margin:.8rem 0 .25rem">{e(titulo)}</h1><p class="dc-mu" style="margin:0">{e(texto)}</p></div>')
+    etapa_header(n, total, ETAPAS[estado.etapa_atual][0], titulo, texto)
     if st.session_state.get("_onb_etapa_vista") != estado.etapa_atual:    # mudou de etapa: volta ao topo
         st.session_state["_onb_etapa_vista"] = estado.etapa_atual
         st.html("<script>(window.parent.document.querySelector('[data-testid=stMain]')||document.body)"
@@ -162,9 +158,9 @@ def _boas_vindas(estado: Estado) -> None:
              ("capsula", "Conta as caixas e avisa antes de acabar."),
              ("coracao", "Família e cuidadores acompanham pelo celular deles, com a sua permissão.")]
     with st.container(key="card_onb_boas_vindas"):
-        html("".join(f'<div class="dc" style="display:flex;gap:.75rem;align-items:center;margin:.35rem 0">'
-                     f'<span class="dc-onb-ico">{svg(i, 22, 2.2)}</span><p style="margin:0">{e(t)}</p></div>'
-                     for i, t in itens))
+        html('<div class="dc dc-lista">' + "".join(
+            f'<div class="it"><span class="dc-tile-ico">{svg(i, 22, 2.2)}</span><p>{e(t)}</p></div>' for i, t in itens)
+            + "</div>")
     if st.session_state.get("_convite"):
         st.info("Você recebeu um convite. Ele aparece para você confirmar durante a configuração: na etapa "
                 "**Código de convite** (familiar ou profissional) ou **Rede de cuidado** (paciente).",
@@ -179,10 +175,7 @@ def _perfil(estado: Estado) -> None:
     for chave, (titulo, texto) in PERFIS.items():
         escolhido = estado.perfil == chave
         with st.container(key=f"card_onb_perfil_{chave}"):
-            html(f'<div class="dc" style="display:flex;gap:.75rem;align-items:flex-start">'
-                 f'<span class="dc-onb-ico">{svg(icones[chave], 22, 2.2)}</span><div><p style="margin:0;font-weight:700;'
-                 f'font-size:1.1rem">{e(titulo)} {chip("escolhido", "ok") if escolhido else ""}</p>'
-                 f'<p class="dc-mu" style="margin:.15rem 0 0">{e(texto)}</p></div></div>')
+            html(opcao(icones[chave], titulo, texto, [status_badge("Escolhido", "ok")] if escolhido else None))
             st.button("Escolher" if not escolhido else "Continuar com este", width="stretch",
                       type="primary" if escolhido else "secondary", key=f"onb_perfil_{chave}",
                       on_click=_fazer, args=(servico.escolher_perfil, estado, chave))
@@ -235,7 +228,7 @@ def _rotina(estado: Estado, repo, perfil: Perfil) -> None:
             horas = sorted({h for m in meds for h in m.horarios})
             html('<p class="dc" style="margin:0 0 .3rem"><b>Horários do dia</b></p><p class="dc">'
                  + " ".join(chip(h) for h in horas) + "</p>")
-            st.caption("Para mudar um horário, toque no remédio na tela Estoque.")
+            st.caption("Para mudar um horário, toque no remédio na tela Remédios.")
         else:
             st.caption("Quando você cadastrar remédios, os horários aparecem aqui.")
         for campo, rotulo, ajuda in (
@@ -281,9 +274,7 @@ def _objetivo(estado: Estado, repo, perfil: Perfil) -> None:
               ("meus", "pilula", "Cuidar dos meus remédios", "Lembretes e controle das caixas na minha conta.")]
     for chave, icone, titulo, texto in opcoes:
         with st.container(key=f"card_onb_objetivo_{chave}"):
-            html(f'<div class="dc" style="display:flex;gap:.75rem;align-items:flex-start">'
-                 f'<span class="dc-onb-ico">{svg(icone, 22, 2.2)}</span><div><p style="margin:0;font-weight:700;'
-                 f'font-size:1.1rem">{e(titulo)}</p><p class="dc-mu" style="margin:.15rem 0 0">{e(texto)}</p></div></div>')
+            html(opcao(icone, titulo, texto))
             if chave == "acompanhar":
                 st.button("Escolher", width="stretch", type="primary", key="onb_obj_acompanhar",
                           on_click=_fazer, args=(servico.avancar, estado))
@@ -323,9 +314,7 @@ def _modo(estado: Estado) -> None:
         opcoes = [o for o in opcoes if o[0] != "admin"]
     for chave, icone, titulo, texto, acao in opcoes:
         with st.container(key=f"card_onb_modo_{chave}"):
-            html(f'<div class="dc" style="display:flex;gap:.75rem;align-items:flex-start">'
-                 f'<span class="dc-onb-ico">{svg(icone, 22, 2.2)}</span><div><p style="margin:0;font-weight:700;'
-                 f'font-size:1.05rem">{e(titulo)}</p><p class="dc-mu" style="margin:.15rem 0 0">{e(texto)}</p></div></div>')
+            html(opcao(icone, titulo, texto))
             st.button("Escolher", width="stretch", key=f"onb_modo_{chave}", on_click=_fazer, args=acao,
                       type="primary" if chave == "instituicao" else "secondary")
     st.caption("Escolher não libera nenhum paciente: o acesso vem do convite do paciente ou da autorização "
@@ -407,15 +396,20 @@ def _pacientes(estado: Estado) -> None:
     for i, x in enumerate(pessoas):
         with st.container(key=f"card_onb_pac_{i}"):
             pode = [texto for p, texto in DESCRICAO.items() if p in x["permissoes"]]   # ordem fixa
-            onde = f' · {e(x["organizacao"])}' if x.get("organizacao") else ""
-            html(f'<p class="dc" style="margin:0"><b>{e(x["nome"])}</b> · {e(_nome_papel(x["papel"]))}{onde}</p>'
-                 + (f'<p class="dc" style="margin:.4rem 0 0">{" ".join(chip(t) for t in pode)}</p>' if pode else
-                    '<p class="dc dc-mu" style="margin:.4rem 0 0">Por enquanto, nenhuma ação liberada.</p>'))
+            detalhe = " · ".join(t for t in (_nome_papel(x["papel"]), x.get("organizacao")) if t)
+            html(patient_card(x["nome"], detalhe, _selos_permissao(pode)))
     if pessoas:
         st.caption("Quem libera é o paciente. Alterar a receita continua só com ele e a família.")
         _rodape(estado)
     else:                     # sem pacientes, a apresentação da Central fica para depois
         _rodape(estado, args=(servico.avancar_para, estado, "conclusao"))
+
+
+def _selos_permissao(pode: list[str]) -> list[str]:
+    """O que a pessoa liberou, em selos (ícone + texto). Nada liberado também é dito em texto."""
+    if not pode:
+        return [status_badge("Por enquanto, nenhuma ação liberada", "mu")]
+    return [status_badge(t, "brand", "check") for t in pode]
 
 
 def _permissoes(estado: Estado) -> None:
@@ -425,9 +419,7 @@ def _permissoes(estado: Estado) -> None:
     for i, x in enumerate(pessoas):
         with st.container(key=f"card_onb_perm_{i}"):
             pode = [texto for p, texto in DESCRICAO.items() if p in x["permissoes"]]   # ordem fixa
-            html(f'<p class="dc" style="margin:0"><b>{e(x["nome"])}</b> · {e(compartilhar._papel_nome(x["papel"]))}</p>'
-                 + (f'<p class="dc" style="margin:.4rem 0 0">{" ".join(chip(t) for t in pode)}</p>' if pode else
-                    '<p class="dc dc-mu" style="margin:.4rem 0 0">Por enquanto, nenhuma ação liberada.</p>'))
+            html(patient_card(x["nome"], compartilhar._papel_nome(x["papel"]), _selos_permissao(pode)))
     if pessoas:
         st.caption("Alguma coisa que você precisa fazer não está aqui? Peça para a pessoa liberar em "
                    "Rede › Conta compartilhada, no celular dela.")

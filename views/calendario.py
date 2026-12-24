@@ -186,4 +186,4 @@ def _tratamentos(meds: list[Medicamento], dia_hoje: date) -> None:
         html(f'<div class="dc cal-item"><div><b>{e(m.nome_completo)}</b> · {e(m.texto_frequencia)}'
              f'<br><span class="dc-mu">{", ".join(m.horarios)} · {e(periodo)}</span>'
              + (f'<br><span style="font-size:.92rem">{e(extra)}</span>' if extra else "") + "</div></div>")
-    st.caption("Para mudar a frequência ou as datas, edite o remédio na tela Estoque.")
+    st.caption("Para mudar a frequência ou as datas, edite o remédio na tela Remédios.")

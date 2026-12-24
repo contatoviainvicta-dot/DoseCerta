@@ -126,6 +126,7 @@ e fechar, que confunde no celular.
 | 4 | Início (painel do paciente) | Indicadores (doses registradas, próxima dose, atrasadas, para repor) no lugar do bloco de progresso; no computador, duas colunas: [próxima medicação · alertas] e [rotina · resumo, água, sintoma] |
 
 | 5 | Rotina: doses do Início e Agenda | Vocabulário único do estado da dose; Agenda com mês e dia lado a lado no computador; doses do dia com `dose_card`; ícones no lugar de emojis no detalhe do dia; legenda "O que quer dizer cada estado" |
+| 6 | Remédios e estoque | Indicadores (cadastrados, para repor, acaba primeiro); lista de remédios com `medication_card` e barra de estoque à esquerda, segurança/compras/concluídos à direita no computador; selos que quebram linha; `icone_remedio` compartilhado com o Início |
 
 Regras, etapas, textos de aviso e botões continuam os mesmos. Os indicadores usam as mesmas funções de antes
 (`resumo`, `atrasadas`, `precisam_reposicao`), e a dose em destaque usa uma função só (`hoje._proxima_aberta`)

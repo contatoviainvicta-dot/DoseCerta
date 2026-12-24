@@ -16,7 +16,7 @@ from services.alertas import link_whatsapp, msg_atraso
 from services.estoque import analisar, precisam_reposicao
 from services.exemplo import carregar_exemplo
 from ui.componentes import (chip, e, empty_state, grade, html, largura_ampla, metric_card, metric_grid, secao,
-                            status_badge, svg)
+                            icone_remedio, status_badge, svg)
 from ui import estados as est
 from ui.dialogos import novo_medicamento, recusar_dose, registrar_aplicacao, registrar_sintoma
 from ui.sessao import sair
@@ -137,11 +137,8 @@ def estado_proxima(d: Dose) -> tuple[str, str, str]:
     return est.PROGRAMADA, "info", f"em {_relativo(dif)}"
 
 
-_ICONE_UNIDADE = {"comprimido": "comprimido", "cápsula": "capsula", "dose": "gota", "aplicação": "seringa"}
-
-
 def _icone_med(d: Dose, tom: str) -> str:
-    nome = "seringa" if d.med.injetavel else _ICONE_UNIDADE.get(d.med.unidade, "pilula")
+    nome = icone_remedio(d.med)
     return f'<div class="dc-ico {tom if tom != "info" else ""}">{svg(nome, 24, 2)}</div>'
 
 

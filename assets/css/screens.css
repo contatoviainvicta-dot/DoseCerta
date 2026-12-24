@@ -106,3 +106,12 @@
 .dc-legenda-estados .it{display:flex;flex-wrap:wrap;align-items:center;gap:var(--dc-s2);font-size:var(--dc-fs-small);color:var(--dc-ink)}
 .dc-legenda-estados .it .dc-status{flex:none}
 [class*="st-key-prox_pendente"]{border-left:4px solid var(--dc-teal)!important}   /* próxima dose: destaque */
+
+/* ---------- Remédios e estoque ---------- */
+.dc-linha{display:flex;gap:var(--dc-s3);align-items:flex-start;padding:var(--dc-s2) 0;border-bottom:1px solid var(--dc-line)}
+.dc-linha .dc-tile-ico{width:2.1rem;height:2.1rem;border-radius:var(--dc-r-sm)}
+:is(.stApp,[role=dialog]) .dc-linha .t{margin:0!important;font-weight:var(--dc-fw-semi);color:var(--dc-ink);line-height:1.35}
+:is(.stApp,[role=dialog]) .dc-linha .d{margin:.1rem 0 0!important;font-size:var(--dc-fs-small);color:var(--dc-muted)}
+:is(.stApp,[role=dialog]) .dc-seg-t{display:flex;gap:var(--dc-s2);align-items:center;margin:0!important;color:var(--dc-ink)}
+.dc-seg-t svg{color:var(--dc-warning);flex:none}
+.est-barra{margin-top:var(--dc-s3)}

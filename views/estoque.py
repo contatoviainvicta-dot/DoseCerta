@@ -15,10 +15,19 @@ from services.bulas import AVISO_FONTE, FONTE
 from services.estoque import ordenar_por_urgencia
 from services.telegram_envio import enviar_mensagem
 from services.tratamentos import DIAS_HISTORICO, concluidos, periodo
-from ui.componentes import aviso, barra, e, html, selo, titulo_tela
+from ui.componentes import (barra, e, empty_state, grade, html, icone_remedio, largura_ampla, medication_card,
+                            metric_card, metric_grid, secao, status_badge, svg, titulo_tela)
 from ui.dialogos import editar_alergias, editar_cuidador, editar_medicamento, novo_medicamento, repetir_tratamento
 
-_COR = {"ok": "var(--ok)", "atencao": "var(--amber)", "critico": "var(--bad)"}
+_COR = {"ok": "var(--dc-success)", "atencao": "var(--dc-warning)", "critico": "var(--dc-danger)"}
+_TOM = {"ok": "ok", "atencao": "wa", "critico": "bad"}
+
+
+def _linha(icone: str, titulo: str, texto: str = "") -> str:
+    """Linha simples com ícone (lista de compras, tratamentos concluídos)."""
+    tx = f'<p class="d">{e(texto)}</p>' if texto else ""
+    return (f'<div class="dc dc-linha"><span class="dc-tile-ico">{svg(icone, 18, 2.2)}</span>'
+            f'<div><p class="t">{e(titulo)}</p>{tx}</div></div>')
 
 
 def _repor(repo, m: Medicamento) -> None:
@@ -49,17 +58,16 @@ def _comprei(repo, itens: list[ItemCompra]) -> None:
 
 def _lista_compras(repo, perfil: Perfil, meds: list[Medicamento]) -> None:
     with st.container(key="card_compras"):
-        st.subheader("Lista de compras")
+        secao("Lista de compras")
         dias = st.segmented_control("Comprar para quantos dias?", PERIODOS_COMPRA, default=30, key="dias_compra",
                                     format_func=lambda d: f"{d} dias", width="stretch") or 30
         dia = hoje()
         itens = montar_lista(meds, dias, dia)
         if not itens:
-            html(f'<div class="dc">{selo(f"Nada para comprar nos próximos {dias} dias", "ok")}</div>')
+            html(f'<div class="dc">{status_badge(f"Nada para comprar nos próximos {dias} dias", "ok")}</div>')
             return
         for i in itens:
-            html(f'<div class="dc" style="margin:.35rem 0"><p style="margin:0"><b>{e(i.med.nome_completo)}</b>: '
-                 f'{e(i.texto_caixas)}</p><p class="dc-mu" style="margin:0;font-size:.9rem">{e(i.texto_estoque)}</p></div>')
+            html(_linha("pacote", f"{i.med.nome_completo}: {i.texto_caixas}", i.texto_estoque))
         if erro := st.session_state.pop("_erro_compras", None):
             st.error(erro)
 
@@ -114,7 +122,7 @@ def _trechos(s: seguranca.Sinal) -> None:
 
 def _seguranca(repo, perfil: Perfil, meds: list[Medicamento]) -> None:
     with st.container(key="card_seguranca"):
-        st.subheader("Segurança dos medicamentos")
+        secao("Segurança dos medicamentos")
         st.markdown("**Alergias:** " + (", ".join(perfil.alergias) if perfil.alergias else "nenhuma cadastrada"))
         if st.button("Editar alergias" if perfil.alergias else "Cadastrar alergias", icon=":material/edit:",
                      type="tertiary", key="seg_alergias"):
@@ -125,12 +133,12 @@ def _seguranca(repo, perfil: Perfil, meds: list[Medicamento]) -> None:
             st.error(erro)
         n = len(res.pendentes)
         if n:
-            html(f'<div class="dc">{selo("1 ponto para conferir com o profissional" if n == 1 else f"{n} pontos para conferir com o profissional", "atencao")}</div>')
+            html(f'<div class="dc">{status_badge("1 ponto para conferir com o profissional" if n == 1 else f"{n} pontos para conferir com o profissional", "wa")}</div>')
         else:
-            html(f'<div class="dc">{selo("Nenhum ponto para conferir agora", "ok")}</div>')
+            html(f'<div class="dc">{status_badge("Nenhum ponto para conferir agora", "ok")}</div>')
         for i, s in enumerate(res.pendentes):
             with st.container(key=f"seg_item_{i}"):
-                st.markdown(f"{s.icone} **{s.titulo}**")
+                html(f'<p class="dc dc-seg-t">{svg("alerta", 18, 2.2)}<b>{e(s.titulo)}</b></p>')
                 st.markdown(s.texto)
                 _trechos(s)
                 with st.popover("Já conferi com o profissional", icon=":material/task_alt:", width="stretch"):
@@ -175,63 +183,90 @@ def _concluidos(repo, ativos: list[Medicamento]) -> None:
     if not lista:
         return
     with st.container(key="card_concluidos"):
-        st.subheader("Tratamentos concluídos")
+        secao("Tratamentos concluídos")
         st.caption("Remédios com prazo que já terminaram. Se o médico mandar repetir, é só tocar em Repetir.")
         for m in lista:
-            html(f'<div class="dc" style="margin-top:.6rem"><p style="margin:0"><b>{e(m.nome_completo)}</b></p>'
-                 f'<p class="dc-mu" style="margin:0;font-size:.9rem">{e(periodo(m))}</p></div>')
+            html(_linha("bandeira", m.nome_completo, periodo(m)))
             if az.pode(repo, az.GERENCIAR_MEDICAMENTOS) and st.button(
                     f"Repetir {m.nome}", icon=":material/replay:", width="stretch", key=f"repetir_{m.id}"):
                 repetir_tratamento(repo, m)
 
 
 def render(repo, perfil: Perfil) -> None:
+    largura_ampla()
     titulo_tela("Remédios e estoque", "Caixas, reposição e segurança dos medicamentos")
     meds = [Medicamento.de_dict(m) for m in repo.listar_medicamentos()]
+    pode_meds = az.pode(repo, az.GERENCIAR_MEDICAMENTOS)
     if not meds:
-        st.info("Nenhum remédio cadastrado.")
-        if az.pode(repo, az.GERENCIAR_MEDICAMENTOS) and st.button("Adicionar remédio", type="primary",
-                                                                  width="stretch", key="est_add"):
-            novo_medicamento(repo)
+        with st.container(key="card_sem_remedios"):
+            empty_state("Nenhum remédio cadastrado", "Cadastre um de cada vez. Dá para tirar foto da receita."
+                        if pode_meds else "Quando o paciente cadastrar, os remédios aparecem aqui.", "pilula")
+            if pode_meds and st.button("Adicionar remédio", type="primary", width="stretch", key="est_add"):
+                novo_medicamento(repo)
         _concluidos(repo, meds)
         return
 
     itens = ordenar_por_urgencia(meds)
+    _indicadores(itens)
+
+    # computador: remédios à esquerda; segurança, compras e concluídos à direita. Celular: nessa ordem, um embaixo do outro
+    with grade("remedios"):
+        col_lista, col_lado = st.columns([3, 2], gap="medium")
+    with col_lista:
+        secao("Seus remédios", f"{len(meds)} {'remédio' if len(meds) == 1 else 'remédios'}")
+        for m, info in itens:
+            _cartao_remedio(repo, perfil, m, info)
+        if pode_meds and st.button("Adicionar remédio", icon=":material/add:", width="stretch", key="est_add"):
+            novo_medicamento(repo)
+    with col_lado:
+        _seguranca(repo, perfil, meds)
+        _lista_compras(repo, perfil, meds)
+        _concluidos(repo, meds)
+
+
+def _indicadores(itens: list) -> None:
+    """Números da tela, só com dados reais do estoque."""
     n = sum(info.alerta for _, info in itens)
-    if n:
-        aviso("1 remédio precisa de reposição" if n == 1 else f"{n} remédios precisam de reposição")
-    else:
-        aviso("Todos os remédios com estoque para mais de 10 dias", "ok", "check")
+    com_previsao = [(m, info) for m, info in itens if info.dias is not None]
+    cartoes = [
+        metric_card("Remédios cadastrados", len(itens), "pilula"),
+        metric_card("Para repor", n, "pacote", "wa" if n else "ok",
+                    ("1 remédio precisa de reposição" if n == 1 else f"{n} remédios precisam de reposição") if n
+                    else "Todos com estoque para mais de 10 dias"),
+    ]
+    if com_previsao:
+        m, info = com_previsao[0]                      # a lista já vem do que acaba primeiro
+        cartoes.append(metric_card("Acaba primeiro", f"{info.dias} {'dia' if info.dias == 1 else 'dias'}", "relogio",
+                                   _TOM.get(info.nivel, ""), m.nome_completo))
+    metric_grid(cartoes)
 
-    _seguranca(repo, perfil, meds)
-    _lista_compras(repo, perfil, meds)
 
-    for m, info in itens:
-        with st.container(key=f"est_{info.nivel}_{m.id.replace('-', '')}"):
-            html(f'<div class="dc"><p class="dc-nome" style="margin-top:0!important">{e(m.nome_completo)}</p>'
-                 f'<p class="dc-mu" style="margin-bottom:.7rem">{m.estoque} de {m.caixa} na caixa · {_uso(m)}'
-                 f'{" · " + e(m.texto_prazo(hoje())) if m.ate else ""}</p>'
-                 f'{barra(info.percentual, _COR[info.nivel], fina=True, rotulo="Estoque")}'
-                 f'<div style="margin-top:.7rem">{selo(info.texto, info.nivel)}</div></div>')
-            if info.alerta:
-                c1, c2 = st.columns(2)
-                with c1:
-                    if perfil.tem_cuidador:
-                        st.link_button("Avisar cuidador", width="stretch",
-                                       url=link_whatsapp(perfil.cuidador_telefone, msg_estoque(perfil, m, info.dias)))
-                    elif st.button("Avisar cuidador", width="stretch", key=f"cuid_{m.id}"):
-                        editar_cuidador(repo, perfil)
-                with c2:
-                    st.link_button("Comprar", type="primary", width="stretch", url=link_compra(m))
-            c3, c4 = st.columns(2)
-            if az.pode(repo, az.GERENCIAR_ESTOQUE):
-                c3.button("Nova caixa", icon=":material/add:", width="stretch", key=f"repor_{m.id}", on_click=_repor,
-                          args=(repo, m))
-            if az.pode(repo, az.GERENCIAR_MEDICAMENTOS) and c4.button("Editar", icon=":material/edit:",
-                                                                      width="stretch", key=f"editar_{m.id}"):
-                editar_medicamento(repo, m)
-
-    _concluidos(repo, meds)
+def _cartao_remedio(repo, perfil: Perfil, m: Medicamento, info) -> None:
+    tom = _TOM.get(info.nivel, "")
+    selos = [status_badge(info.texto, tom, "pacote")]
+    if m.ate:
+        selos.append(status_badge(m.texto_prazo(hoje()), "info", "calendario"))
+    with st.container(key=f"est_{info.nivel}_{m.id.replace('-', '')}"):
+        html(medication_card(m.nome_completo, f"{m.estoque} de {m.caixa} na caixa · {_uso(m)}", icone_remedio(m),
+                             tom, selos)
+             + f'<div class="dc est-barra">{barra(info.percentual, _COR[info.nivel], fina=True, rotulo="Estoque")}</div>')
+        if info.alerta:
+            c1, c2 = st.columns(2)
+            with c1:
+                if perfil.tem_cuidador:
+                    st.link_button("Avisar cuidador", width="stretch",
+                                   url=link_whatsapp(perfil.cuidador_telefone, msg_estoque(perfil, m, info.dias)))
+                elif st.button("Avisar cuidador", width="stretch", key=f"cuid_{m.id}"):
+                    editar_cuidador(repo, perfil)
+            with c2:
+                st.link_button("Comprar", type="primary", width="stretch", url=link_compra(m))
+        c3, c4 = st.columns(2)
+        if az.pode(repo, az.GERENCIAR_ESTOQUE):
+            c3.button("Nova caixa", icon=":material/add:", width="stretch", key=f"repor_{m.id}", on_click=_repor,
+                      args=(repo, m))
+        if az.pode(repo, az.GERENCIAR_MEDICAMENTOS) and c4.button("Editar", icon=":material/edit:",
+                                                                  width="stretch", key=f"editar_{m.id}"):
+            editar_medicamento(repo, m)
 
 
 def _uso(m) -> str:

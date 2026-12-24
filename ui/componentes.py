@@ -279,3 +279,11 @@ def painel_marca(titulo: str, texto: str, itens: list[tuple[str, str]], rodape: 
     html(f'<div class="dc dc-painel"><div class="mc"><span class="lg" aria-hidden="true">{svg("pilula", 26, 2.4)}</span>'
          f'<span class="nm">Dose<span>Certa</span></span></div><h1>{e(titulo)}</h1><p class="tx">{e(texto)}</p>'
          f'<ul>{lis}</ul>{rd}</div>')
+
+
+_ICONE_UNIDADE = {"comprimido": "comprimido", "cápsula": "capsula", "dose": "gota", "aplicação": "seringa"}
+
+
+def icone_remedio(med) -> str:
+    """Nome do ícone de um remédio: seringa para injetável, senão pela unidade."""
+    return "seringa" if getattr(med, "injetavel", False) else _ICONE_UNIDADE.get(getattr(med, "unidade", ""), "pilula")

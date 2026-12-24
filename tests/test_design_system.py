@@ -208,3 +208,13 @@ def test_conta_no_menu_escapa(monkeypatch):
 def test_legendas_opacas():
     """O Streamlit deixa st.caption 40% transparente; o tema deixa opaca para manter o contraste."""
     assert 'stCaptionContainer"]{opacity:1!important}' in css_base()
+
+
+def test_icone_remedio_por_unidade_e_injetavel():
+    from types import SimpleNamespace as N
+    from ui.componentes import ICONES, icone_remedio
+    assert icone_remedio(N(injetavel=True, unidade="comprimido")) == "seringa"
+    assert icone_remedio(N(injetavel=False, unidade="cápsula")) == "capsula"
+    assert icone_remedio(N(injetavel=False, unidade="xarope")) == "pilula"
+    for u in ("comprimido", "cápsula", "dose", "aplicação", "outra"):
+        assert icone_remedio(N(injetavel=False, unidade=u)) in ICONES

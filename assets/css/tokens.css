@@ -25,7 +25,9 @@
   --dc-on-deep-muted:#C9E3E2; /* nome dos itens do menu lateral (5,8:1 sobre o Deep Teal) */
   --dc-deep-hover:#1A6A6E;    /* item do menu ao passar o mouse */
   --dc-deep-active:#2A7276;   /* item do menu aberto (texto branco 5,4:1) */
-  --dc-hero-bar:#8FE0BE;      /* barra de progresso sobre o fundo escuro do topo */
+  --dc-hero-bar:#8FE0BE;
+  /* séries dos gráficos (ordem fixa; conferidas para daltonismo). Não são cores de estado */
+  --dc-chart-1:#257DE0; --dc-chart-2:#F47230; --dc-chart-3:#00B894; --dc-chart-grid:#E6ECEF;      /* barra de progresso sobre o fundo escuro do topo */
 
   /* semânticas: cor pura (ícone/borda), fundo suave e tom de texto */
   --dc-success:#168653;  --dc-success-soft:#E3F3EB;  --dc-success-ink:#127046;

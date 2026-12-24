@@ -11,4 +11,5 @@
   --dc-on-deep-muted:#FFFFFF; --dc-deep-hover:#0B4F55; --dc-deep-active:#00666E;
   --dc-bw:2px; --dc-shadow-1:none; --dc-shadow-2:none; --dc-hero:#00474D;
   --dc-focus:0 0 0 3px #A86A00;
+  --dc-chart-1:#1B64BE; --dc-chart-2:#C4501A; --dc-chart-3:#00806A; --dc-chart-grid:#9AA9AE;
 }

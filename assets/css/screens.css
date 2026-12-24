@@ -149,3 +149,7 @@
 :is(.stApp,[role=dialog]) .org-codigo p{margin:0!important;color:var(--dc-ink)}
 .org-codigo .lb,.org-codigo .ht{font-size:var(--dc-fs-small);color:var(--dc-muted)!important}
 :is(.stApp,[role=dialog]) .org-codigo .cd{font-size:2rem;font-weight:800;letter-spacing:.12em;font-variant-numeric:tabular-nums}
+
+/* ---------- Relatórios (Etapa 9) ---------- */
+.dc.rel-sub{margin:1rem 0 .3rem;font-weight:600;color:var(--dc-ink);font-size:.98rem}
+.dc.rel-extra{margin:.6rem 0 0;font-size:.9rem;color:var(--dc-muted);line-height:1.45}

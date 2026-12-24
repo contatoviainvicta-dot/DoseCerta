@@ -115,3 +115,25 @@
 :is(.stApp,[role=dialog]) .dc-seg-t{display:flex;gap:var(--dc-s2);align-items:center;margin:0!important;color:var(--dc-ink)}
 .dc-seg-t svg{color:var(--dc-warning);flex:none}
 .est-barra{margin-top:var(--dc-s3)}
+
+/* ---------- Central de cuidados ---------- */
+[class*="st-key-card_central_"]{height:100%}
+:is(.stApp,[role=dialog]) .cen-prog{display:flex;justify-content:space-between;gap:var(--dc-s2);margin:var(--dc-s3) 0 var(--dc-s2)!important;
+  font-size:var(--dc-fs-body);color:var(--dc-ink)}
+.cen-prox{display:flex;flex-wrap:wrap;align-items:center;gap:var(--dc-s2);font-size:var(--dc-fs-small);color:var(--dc-ink)}
+.cen-alertas{display:flex;flex-wrap:wrap;align-items:center;gap:var(--dc-s1) var(--dc-s2);margin-top:var(--dc-s3);font-size:var(--dc-fs-small)}
+:is(.stApp,[role=dialog]) .cen-ult,:is(.stApp,[role=dialog]) .cen-nota{display:flex;align-items:center;gap:var(--dc-s2);
+  margin:var(--dc-s3) 0 0!important;font-size:var(--dc-fs-small);color:var(--dc-muted)}
+.cen-ult svg,.cen-nota svg{flex:none}
+:is(.stApp,[role=dialog]) .cen-nota{font-size:var(--dc-fs-body)}
+
+/* ---------- Seletor de pessoa (quem acompanha mais de uma conta) ---------- */
+.st-key-seletor_conta{background:var(--dc-soft);border:1px solid var(--dc-line);border-radius:var(--dc-r-card);
+  padding:var(--dc-s3) var(--dc-s4)!important;gap:var(--dc-s3)!important;flex-wrap:nowrap!important}
+.st-key-seletor_conta .dc-av{width:2.5rem;height:2.5rem;font-size:.9rem;flex:none}
+.st-key-seletor_conta [data-testid="stSelectbox"]{flex:1 1 auto;min-width:0}
+.st-key-seletor_conta [data-testid="stSelectbox"] label p{font-size:var(--dc-fs-small)!important;color:var(--dc-muted)!important;font-weight:var(--dc-fw-semi)!important}
+.st-key-seletor_conta [data-baseweb="select"]>div{background:var(--dc-surface)!important}
+.st-key-seletor_conta .stButton{flex:none}
+@media (max-width:480px){.st-key-seletor_conta{padding:var(--dc-s2) var(--dc-s3)!important;gap:var(--dc-s2)!important}
+  .st-key-seletor_conta [data-testid="stElementContainer"]:has(.dc-av){display:none}}

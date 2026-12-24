@@ -127,6 +127,7 @@ e fechar, que confunde no celular.
 
 | 5 | Rotina: doses do Início e Agenda | Vocabulário único do estado da dose; Agenda com mês e dia lado a lado no computador; doses do dia com `dose_card`; ícones no lugar de emojis no detalhe do dia; legenda "O que quer dizer cada estado" |
 | 6 | Remédios e estoque | Indicadores (cadastrados, para repor, acaba primeiro); lista de remédios com `medication_card` e barra de estoque à esquerda, segurança/compras/concluídos à direita no computador; selos que quebram linha; `icone_remedio` compartilhado com o Início |
+| 7 | Central de cuidados e multipaciente | Pendências com `metric_card`; busca e ordem lado a lado; pessoas em `patient_card`, duas por linha no computador; estado da próxima dose e alertas com `status_badge`; faixa "Você está acompanhando" com as iniciais da pessoa; `metric_card` passa a mostrar o valor 0 |
 
 Regras, etapas, textos de aviso e botões continuam os mesmos. Os indicadores usam as mesmas funções de antes
 (`resumo`, `atrasadas`, `precisam_reposicao`), e a dose em destaque usa uma função só (`hoje._proxima_aberta`)

@@ -13,9 +13,10 @@ from services import autorizador as az
 from services.agenda import TURNOS, atrasadas, carregar_recusas, doses_do_dia, mapa_tomadas, resumo, turno_de
 from services.indicadores import JANELA_MIN
 from services.alertas import link_whatsapp, msg_atraso
-from services.estoque import analisar
+from services.estoque import analisar, precisam_reposicao
 from services.exemplo import carregar_exemplo
-from ui.componentes import barra, chip, e, html, secao, svg
+from ui.componentes import (chip, e, empty_state, grade, html, largura_ampla, metric_card, metric_grid, secao,
+                            svg)
 from ui.dialogos import novo_medicamento, recusar_dose, registrar_aplicacao, registrar_sintoma
 from ui.sessao import sair
 from views import agua, compartilhar, consultas
@@ -167,11 +168,17 @@ def _corpo_dose(d: Dose, aplicacao=None, faixa: str = "") -> None:
          + ("" if faixa else f'<span class="reg {tom_reg}">{e(registro)}</span>') + f'</div>{extra}</div>')
 
 
+def _proxima_aberta(doses: list[Dose]) -> Dose | None:
+    """A dose em destaque: a primeira atrasada ou na hora; senão, a primeira ainda por vir."""
+    abertas = [d for d in doses if not d.tomada and not d.recusada]
+    urgentes = [d for d in abertas if d.status in ("atrasada", "agora")]
+    return (urgentes or abertas or [None])[0]
+
+
 def _proxima(repo, doses: list[Dose], aplicacoes: dict) -> None:
     if not doses:
         return
     abertas = [d for d in doses if not d.tomada and not d.recusada]
-    urgentes = [d for d in abertas if d.status in ("atrasada", "agora")]
     secao("Próxima medicação")
     registradas = sorted((d for d in doses if d.tomada), key=lambda d: d.tomado_em)
     if not abertas and registradas:   # tudo feito: mostra a última dose registrada
@@ -186,7 +193,7 @@ def _proxima(repo, doses: list[Dose], aplicacoes: dict) -> None:
                  f'<p style="margin:0;font-weight:700">Todas as doses de hoje foram registradas</p>'
                  f'<p class="dc-mu" style="margin:.2rem 0 0;font-size:.92rem">Nada pendente até amanhã.</p></div>')
         return
-    d = (urgentes or abertas)[0]
+    d = _proxima_aberta(doses)
     with st.container(key=f"prox_{d.status}"):
         _corpo_dose(d, aplicacoes.get((d.med.id, d.horario)), _faixa(d))
         _acoes(repo, d, aplicacoes.get((d.med.id, d.horario)), prefixo="px_")
@@ -214,6 +221,28 @@ def _resumo_dia(doses: list[Dose]) -> None:
         f'Registrar a dose não confirma que o remédio foi ingerido.</p>')
 
 
+def _indicadores(doses: list[Dose], meds: list[Medicamento], feitas: int, total: int, pct: int, faltam: int,
+                 msg: str, late: list[Dose]) -> None:
+    """Quatro números do dia, só com dados reais. "Registrada" não quer dizer que o remédio foi ingerido."""
+    prox = _proxima_aberta(doses)
+    if prox:
+        rotulo, tom, quando = estado_proxima(prox)
+        proxima = metric_card("Próxima dose", prox.horario, "relogio", tom if tom in ("bad", "wa") else "",
+                              f"{prox.med.nome_completo} · {quando}")
+    else:
+        proxima = metric_card("Próxima dose", "Nenhuma", "ok_circulo", "ok", "Nada pendente hoje")
+    repor = len(precisam_reposicao(meds))
+    metric_grid([
+        metric_card("Doses registradas", f"{feitas} de {total}", "calendario", "ok" if not faltam else "", msg,
+                    progresso=pct),
+        proxima,
+        metric_card("Atrasadas", len(late), "alerta", "bad" if late else "ok",
+                    "Passaram do horário sem registro" if late else "Nenhuma dose atrasada"),
+        metric_card("Para repor", repor, "pacote", "wa" if repor else "ok",
+                    "Remédios com estoque baixo" if repor else "Estoque em dia"),
+    ])
+
+
 def render(repo, perfil: Perfil) -> None:
     if not perfil.iniciado_em:
         _boas_vindas(repo)
@@ -231,13 +260,15 @@ def render(repo, perfil: Perfil) -> None:
            else "Muito bem! Todas as doses de hoje foram registradas." if not faltam
            else "Falta 1 dose hoje. Você está quase lá!" if faltam == 1 else f"Faltam {faltam} doses hoje.")
 
+    largura_ampla()
     _cabecalho(repo, perfil, dia, "Vamos cuidar da sua saúde hoje?")
-    html(f'<div class="dc dc-hero"><div class="dc-row"><p class="rot">Seu progresso hoje</p><span class="pct">{pct}%</span></div>'
-         f'<p class="num">{feitas} de {total} {"dose" if total == 1 else "doses"}</p>'
-         f'{barra(pct, rotulo="Doses registradas hoje")}'
-         f'<div class="pe"><span>{feitas} {"registrada" if feitas == 1 else "registradas"}</span>'
-         f'<span>{faltam} {"restante" if faltam == 1 else "restantes"}</span></div>'
-         f'<p class="msg">{e(msg)}</p></div>')
+    late = atrasadas(doses)
+    if total:
+        _indicadores(doses, meds, feitas, total, pct, faltam, msg, late)
+    else:
+        with st.container(key="card_sem_doses"):
+            empty_state("Nenhuma dose para hoje", "Seus remédios não têm dose marcada para hoje." if meds
+                        else "Ainda não há remédios cadastrados nesta conta.", "calendario")
 
     consultas.aviso_hoje(repo)
 
@@ -247,37 +278,43 @@ def render(repo, perfil: Perfil) -> None:
         aplicacoes = {(a.medicamento_id, a.horario): a for a in (injecoes.listar(repo, inicio_dia) or [])
                       if a.data == dia and a.horario}
 
-    _proxima(repo, doses, aplicacoes)
+    # computador: duas colunas por linha; celular: tudo em uma coluna, na mesma ordem de antes
+    with grade("hoje_topo"):
+        principal, lateral = st.columns([3, 2], gap="medium")
+    with principal:
+        _proxima(repo, doses, aplicacoes)
+    with lateral:
+        _alertas(repo, perfil, meds, doses, dia)
+        if late:
+            if perfil.tem_cuidador and perfil.alerta_cuidador:
+                st.link_button(f"Avisar {perfil.cuidador_primeiro_nome} no WhatsApp", type="primary", width="stretch",
+                               url=link_whatsapp(perfil.cuidador_telefone, msg_atraso(perfil, late)), icon=":material/chat:")
 
-    late = atrasadas(doses)
-    _alertas(repo, perfil, meds, doses, dia)
-    if late:
-        if perfil.tem_cuidador and perfil.alerta_cuidador:
-            st.link_button(f"Avisar {perfil.cuidador_primeiro_nome} no WhatsApp", type="primary", width="stretch",
-                           url=link_whatsapp(perfil.cuidador_telefone, msg_atraso(perfil, late)), icon=":material/chat:")
-
-    if doses:
-        secao("Minha rotina", f"{feitas} de {total} registradas")
-    for turno, _ in TURNOS:
-        lista = sorted((d for d in doses if turno_de(d.horario) == turno), key=lambda d: minutos(d.horario))
-        if not lista:
-            continue
-        html(f'<div class="dc dc-turno"><span class="tico">{svg(_ICONE_TURNO[turno], 18, 2.2)}</span><h3>{turno}</h3>'
-             f'<span>{sum(d.tomada for d in lista)} de {len(lista)}</span></div>')
-        for d in lista:
-            _cartao_dose(repo, d, aplicacoes.get((d.med.id, d.horario)))
     pode_meds = az.pode(repo, az.GERENCIAR_MEDICAMENTOS)
-    if total and pode_meds and st.button("Adicionar remédio", icon=":material/add:", width="stretch", key="add_remedio"):
-        novo_medicamento(repo)
+    with grade("hoje_rotina"):
+        principal, lateral = st.columns([3, 2], gap="medium")
+    with principal:
+        if doses:
+            secao("Minha rotina", f"{feitas} de {total} registradas")
+        for turno, _ in TURNOS:
+            lista = sorted((d for d in doses if turno_de(d.horario) == turno), key=lambda d: minutos(d.horario))
+            if not lista:
+                continue
+            html(f'<div class="dc dc-turno"><span class="tico">{svg(_ICONE_TURNO[turno], 18, 2.2)}</span><h3>{turno}</h3>'
+                 f'<span>{sum(d.tomada for d in lista)} de {len(lista)}</span></div>')
+            for d in lista:
+                _cartao_dose(repo, d, aplicacoes.get((d.med.id, d.horario)))
+        if total and pode_meds and st.button("Adicionar remédio", icon=":material/add:", width="stretch", key="add_remedio"):
+            novo_medicamento(repo)
+    with lateral:
+        if doses:
+            _resumo_dia(doses)
 
-    if doses:
-        _resumo_dia(doses)
+        agua.cartao(repo, perfil)
 
-    agua.cartao(repo, perfil)
-
-    if total and az.pode(repo, az.REGISTRAR_SINTOMAS) and st.button("Registrar um sintoma", icon=":material/sick:", width="stretch", key="hoje_sintoma",
-                           help="Tontura, náusea, dor de cabeça… fica no diário de sintomas (tela Dados)"):
-        registrar_sintoma(repo)
+        if total and az.pode(repo, az.REGISTRAR_SINTOMAS) and st.button("Registrar um sintoma", icon=":material/sick:", width="stretch", key="hoje_sintoma",
+                               help="Tontura, náusea, dor de cabeça… fica no diário de sintomas (tela Dados)"):
+            registrar_sintoma(repo)
 
     if not total and pode_meds:
         st.write("")

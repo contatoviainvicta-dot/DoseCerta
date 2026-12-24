@@ -89,3 +89,8 @@
 .dc-lista .it{display:flex;gap:var(--dc-s3);align-items:center}
 :is(.stApp,[role=dialog]) .dc-lista .it p{margin:0!important;font-size:var(--dc-fs-body);color:var(--dc-ink);line-height:1.4}
 .st-key-card_conta .dc-mu{word-break:break-all}
+
+/* ---------- Início (painel do paciente) ---------- */
+.st-key-grade_hoje_rotina .dc-resumo{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dc-legenda-resumo{font-size:var(--dc-fs-small)!important;line-height:1.45}
+.stApp [class*="st-key-prox_"]{box-shadow:var(--dc-shadow-2)}

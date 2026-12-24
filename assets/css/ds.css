@@ -47,7 +47,10 @@
 /* ---------- metric_card ---------- */
 /* a grade se ajusta à largura disponível: 4 lado a lado no computador, 2 no celular */
 .dc-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:var(--dc-s3)}
-.dc-metric{display:flex;gap:var(--dc-s3);align-items:flex-start;min-width:0;hyphens:none}
+/* cartão estreito (celular, tablet): ícone em cima; cartão largo: ícone ao lado. Decide pela largura do cartão. */
+.dc-metric{container-type:inline-size;min-width:0;hyphens:none}
+.dc-metric .in{display:flex;gap:var(--dc-s3);align-items:flex-start;min-width:0}
+@container (max-width:13.5rem){.dc-metric .in{flex-direction:column;gap:var(--dc-s2)}}
 .dc-metric .tx{min-width:0;flex:1 1 auto}
 :is(.stApp,[role=dialog]) .dc-metric .lb{margin:0!important;font-size:var(--dc-fs-small);color:var(--dc-muted);font-weight:var(--dc-fw-medium);line-height:1.3}
 :is(.stApp,[role=dialog]) .dc-metric .vl{margin:.15rem 0 0!important;font-size:1.6rem;font-weight:var(--dc-fw-bold);line-height:1.1;color:var(--dc-ink);letter-spacing:-.02em}

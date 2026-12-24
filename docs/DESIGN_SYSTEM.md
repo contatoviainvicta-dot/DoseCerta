@@ -123,7 +123,14 @@ e fechar, que confunde no celular.
 | 3 | Entrada (login, criar conta, nova senha) | Painel Deep Teal com o que o app faz + cartão de entrada; no celular, painel compacto em cima |
 | 3 | Configuração inicial (todas as etapas) | `etapa_header`, cartões de escolha com `opcao`, pessoas com `patient_card`, selos de permissão |
 
-Regras, etapas, textos de aviso e botões continuam os mesmos.
+| 4 | Início (painel do paciente) | Indicadores (doses registradas, próxima dose, atrasadas, para repor) no lugar do bloco de progresso; no computador, duas colunas: [próxima medicação · alertas] e [rotina · resumo, água, sintoma] |
+
+Regras, etapas, textos de aviso e botões continuam os mesmos. Os indicadores usam as mesmas funções de antes
+(`resumo`, `atrasadas`, `precisam_reposicao`), e a dose em destaque usa uma função só (`hoje._proxima_aberta`)
+no cartão e no indicador.
+
+**Indicadores estreitos:** o `metric_card` decide pela própria largura (container query). Estreito (celular,
+tablet), o ícone fica em cima do número; largo (computador), ao lado.
 
 **Legendas (`st.caption`):** o Streamlit as deixa 40% transparentes (contraste ~2,3:1). O tema deixa opacas
 em todo o app, no tom secundário (5:1).

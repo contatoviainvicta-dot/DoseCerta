@@ -168,8 +168,8 @@ def metric_card(rotulo: str, valor, icone: str = "info", tom: str = "", dica: st
         p = max(0, min(100, int(progresso)))
         pg = f'<div class="pg">{barra(p, fina=True, rotulo=rotulo)}<span>{p}%</span></div>'
     ht = f'<p class="ht">{e(dica)}</p>' if dica else ""
-    return (f'<div class="dc-c dc-metric {t}"><span class="dc-tile-ico {t}">{svg(icone, 20)}</span>'
-            f'<div class="tx"><p class="lb">{e(rotulo)}</p><p class="vl">{e(valor)}</p>{ht}{pg}</div></div>')
+    return (f'<div class="dc-c dc-metric {t}"><div class="in"><span class="dc-tile-ico {t}">{svg(icone, 20)}</span>'
+            f'<div class="tx"><p class="lb">{e(rotulo)}</p><p class="vl">{e(valor)}</p>{ht}{pg}</div></div></div>')
 
 
 def metric_grid(cartoes: list[str]) -> None:

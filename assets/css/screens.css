@@ -137,3 +137,15 @@
 .st-key-seletor_conta .stButton{flex:none}
 @media (max-width:480px){.st-key-seletor_conta{padding:var(--dc-s2) var(--dc-s3)!important;gap:var(--dc-s2)!important}
   .st-key-seletor_conta [data-testid="stElementContainer"]:has(.dc-av){display:none}}
+
+/* ---------- Instituição (cartão na Rede e painel do administrador) ---------- */
+:is(.stApp,[role=dialog]) .org-grupo{margin:var(--dc-s4) 0 var(--dc-s1)!important;font-size:var(--dc-fs-small);font-weight:var(--dc-fw-semi);
+  letter-spacing:.05em;text-transform:uppercase;color:var(--dc-muted)}
+.org-item{padding-top:var(--dc-s3);margin-top:var(--dc-s2);border-top:1px solid var(--dc-line)}
+:is(.stApp,[role=dialog]) .org-equipe{margin:var(--dc-s3) 0 0!important;line-height:1.9}
+.org-equipe .dc-mu{font-size:var(--dc-fs-small)}
+.org-codigo{text-align:center;padding:var(--dc-s4);margin:var(--dc-s3) 0;border-radius:var(--dc-r-card);
+  background:var(--dc-success-soft);border:1px solid color-mix(in srgb,var(--dc-success) 30%,transparent)}
+:is(.stApp,[role=dialog]) .org-codigo p{margin:0!important;color:var(--dc-ink)}
+.org-codigo .lb,.org-codigo .ht{font-size:var(--dc-fs-small);color:var(--dc-muted)!important}
+:is(.stApp,[role=dialog]) .org-codigo .cd{font-size:2rem;font-weight:800;letter-spacing:.12em;font-variant-numeric:tabular-nums}

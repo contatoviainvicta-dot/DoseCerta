@@ -446,7 +446,7 @@ def recusar_dose(repo, dose: Dose) -> None:
         except Exception:  # arquivo database/14_recusas_sinais.sql ainda não rodado
             st.error("Ainda não dá para registrar: falta rodar o arquivo database/14_recusas_sinais.sql no Supabase.")
             return
-        st.session_state["_aviso"] = "Registrado: dose não tomada"
+        st.session_state["_aviso"] = "Registrado: dose marcada como não tomada"
         for k in ("rec_motivo", "rec_obs"):
             st.session_state.pop(k, None)
         st.rerun()
@@ -512,7 +512,7 @@ def registrar_aplicacao(repo, med: Medicamento, horario: str | None = None, toma
     historico_apl = injecoes.listar(repo, agora_ - timedelta(days=120), med.id)
     if historico_apl is None:
         st.error("Para guardar o local da aplicação, falta rodar o arquivo database/19_injecoes.sql no Supabase.")
-        if horario and not tomada and st.button("Marcar só a dose como tomada", type="primary", width="stretch",
+        if horario and not tomada and st.button("Registrar só a dose", type="primary", width="stretch",
                                                 key="apl_so_dose"):
             repo.marcar_dose(med.id, hoje(), horario)
             st.rerun()

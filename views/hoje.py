@@ -16,7 +16,8 @@ from services.alertas import link_whatsapp, msg_atraso
 from services.estoque import analisar, precisam_reposicao
 from services.exemplo import carregar_exemplo
 from ui.componentes import (chip, e, empty_state, grade, html, largura_ampla, metric_card, metric_grid, secao,
-                            svg)
+                            status_badge, svg)
+from ui import estados as est
 from ui.dialogos import novo_medicamento, recusar_dose, registrar_aplicacao, registrar_sintoma
 from ui.sessao import sair
 from views import agua, compartilhar, consultas
@@ -107,12 +108,12 @@ def situacao(d: Dose) -> tuple[str, str, str, str]:
             return "Registrada antes", "info", f"Registrado às {hora}", "info"
         return "Registrada no horário", "ok", f"Registrado às {hora}", "ok"
     if d.recusada:
-        return "Não administrada", "mu", "Não será tomada", "mu"
+        return est.NAO_TOMADA, "mu", "Avisaram que não será tomada", "mu"
     if d.status == "atrasada":
-        return "Sem registro", "bad", "Passou do horário", "bad"
+        return est.ATRASADA, "bad", "Passou do horário sem registro", "bad"
     if d.status == "agora":
-        return "Hora de registrar", "wa", "Aguardando registro", "wa"
-    return "Pendente", "mu", "Aguardando o horário", "mu"
+        return est.NA_HORA, "wa", "Aguardando registro", "wa"
+    return est.PROGRAMADA, "mu", "Aguardando o horário", "mu"
 
 
 MAX_ALERTAS = 3   # o resto fica em "Ver mais", para a rotina aparecer logo
@@ -126,14 +127,14 @@ def _relativo(minutos_: int) -> str:
 def estado_proxima(d: Dose) -> tuple[str, str, str]:
     """Faixa de estado do cartão "Próxima medicação": (rótulo, tom, complemento)."""
     if d.tomada:
-        return "Registrada", "ok", f"às {d.tomado_em.astimezone(FUSO):%H:%M}"
+        return est.REGISTRADA, "ok", f"às {d.tomado_em.astimezone(FUSO):%H:%M}"
     agora_ = agora().astimezone(FUSO)
     dif = minutos(d.horario) - (agora_.hour * 60 + agora_.minute)
     if d.status == "atrasada":
-        return "Atrasada", "bad", f"há {_relativo(dif)}"
+        return est.ATRASADA, "bad", f"há {_relativo(dif)}"
     if d.status == "agora":
-        return "Próxima dose", "wa", "está na hora" if dif >= -1 else f"desde as {d.horario}"
-    return "Aguardando horário", "info", f"em {_relativo(dif)}"
+        return est.NA_HORA, "wa", "está na hora" if dif >= -1 else f"desde as {d.horario}"
+    return est.PROGRAMADA, "info", f"em {_relativo(dif)}"
 
 
 _ICONE_UNIDADE = {"comprimido": "comprimido", "cápsula": "capsula", "dose": "gota", "aplicação": "seringa"}
@@ -163,7 +164,7 @@ def _corpo_dose(d: Dose, aplicacao=None, faixa: str = "") -> None:
         extra += f'<p class="dc-nota">Local da aplicação: <b>{e(aplicacao.onde)}</b></p>'
     html(f'<div class="dc">{faixa}<div class="dc-med">{_icone_med(d, tom)}<div class="txt">'
          f'<p class="nome">{e(d.med.nome_completo)}</p><p class="det">{e(_detalhe(d))}</p>'
-         + ("" if faixa else f'<p class="st">{chip(rotulo, tom)}</p>') + '</div></div>'
+         + ("" if faixa else f'<p class="st">{status_badge(rotulo, tom)}</p>') + '</div></div>'
          f'<div class="dc-horas"><span>Programado <b>{d.horario}</b></span>'
          + ("" if faixa else f'<span class="reg {tom_reg}">{e(registro)}</span>') + f'</div>{extra}</div>')
 
@@ -209,7 +210,7 @@ def _resumo_dia(doses: list[Dose]) -> None:
     pendentes = [d for d in doses if not d.tomada and not d.recusada]
     atrasos = sum(d.status == "atrasada" for d in pendentes) + sum(_diferenca_min(d) > JANELA_MIN for d in registradas)
     antecipadas = sum(_diferenca_min(d) < -JANELA_MIN for d in registradas)
-    tiles = [("ok", "ok_circulo", len(registradas), "Registradas"), ("info", "relogio", len(pendentes), "Pendentes"),
+    tiles = [("ok", "ok_circulo", len(registradas), "Registradas"), ("info", "relogio", len(pendentes), "A registrar"),
              ("bad", "alerta", atrasos, "Atrasadas"), ("wa", "adiantado", antecipadas, "Antecipadas")]
     secao("Resumo do dia", "Hoje")
     h = JANELA_MIN // 60
@@ -304,6 +305,9 @@ def render(repo, perfil: Perfil) -> None:
                  f'<span>{sum(d.tomada for d in lista)} de {len(lista)}</span></div>')
             for d in lista:
                 _cartao_dose(repo, d, aplicacoes.get((d.med.id, d.horario)))
+        if doses:
+            with st.expander("O que quer dizer cada estado", icon=":material/help:"):
+                html(est.legenda_html())
         if total and pode_meds and st.button("Adicionar remédio", icon=":material/add:", width="stretch", key="add_remedio"):
             novo_medicamento(repo)
     with lateral:

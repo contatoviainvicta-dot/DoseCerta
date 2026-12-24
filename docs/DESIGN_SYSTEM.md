@@ -125,6 +125,8 @@ e fechar, que confunde no celular.
 
 | 4 | Início (painel do paciente) | Indicadores (doses registradas, próxima dose, atrasadas, para repor) no lugar do bloco de progresso; no computador, duas colunas: [próxima medicação · alertas] e [rotina · resumo, água, sintoma] |
 
+| 5 | Rotina: doses do Início e Agenda | Vocabulário único do estado da dose; Agenda com mês e dia lado a lado no computador; doses do dia com `dose_card`; ícones no lugar de emojis no detalhe do dia; legenda "O que quer dizer cada estado" |
+
 Regras, etapas, textos de aviso e botões continuam os mesmos. Os indicadores usam as mesmas funções de antes
 (`resumo`, `atrasadas`, `precisam_reposicao`), e a dose em destaque usa uma função só (`hoje._proxima_aberta`)
 no cartão e no indicador.
@@ -134,3 +136,22 @@ tablet), o ícone fica em cima do número; largo (computador), ao lado.
 
 **Legendas (`st.caption`):** o Streamlit as deixa 40% transparentes (contraste ~2,3:1). O tema deixa opacas
 em todo o app, no tom secundário (5:1).
+
+## Estado da dose (`ui/estados.py`)
+
+Uma palavra para cada situação, igual em todas as telas. O app só sabe o que alguém **registrou**: nenhuma tela
+diz que a dose foi ou não "administrada".
+
+| Palavra | Quer dizer | Tom |
+|---|---|---|
+| Programada | Ainda não chegou a hora | neutro |
+| Hora de registrar | Está no horário da dose | atenção |
+| Atrasada | Hoje: passou do horário e ninguém registrou | erro |
+| Sem registro | Dia que já passou e ninguém registrou | erro |
+| Registrada | Alguém marcou no app (não confirma que o remédio foi tomado) | sucesso |
+| Marcada como não tomada | Alguém avisou que a dose não será tomada, com o motivo | neutro |
+
+## Faixa colorida dos cartões
+
+Só cartões com estado têm faixa à esquerda (verde, amarelo, vermelho ou cinza). A próxima dose ainda por vir
+tem faixa Teal (destaque). Os demais cartões têm só a borda fina.

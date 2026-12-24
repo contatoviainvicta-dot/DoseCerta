@@ -66,12 +66,11 @@
   :is(.stApp,[role=dialog]) .dc-painel h1{font-size:var(--dc-fs-h3)!important;margin-top:var(--dc-s2)!important}
 }
 @media (min-width:768px){.st-key-grade_login{margin-top:6vh}}
-.st-key-card_login{border-left:var(--dc-bw) solid var(--dc-line)!important;padding:var(--dc-s5)!important;box-shadow:var(--dc-shadow-2)!important}
+.st-key-card_login{padding:var(--dc-s5)!important;box-shadow:var(--dc-shadow-2)!important}
 .dc-login-tt h2{margin:0 0 .15rem!important;padding:0!important;font-size:var(--dc-fs-h2)!important;font-weight:var(--dc-fw-bold)!important;color:var(--dc-ink)}
 .dc-login-tt p{margin:0!important;color:var(--dc-muted);font-size:var(--dc-fs-body)}
 
 /* ---------- configuração inicial (onboarding) ---------- */
-[class*="st-key-card_onb"]{border-left:var(--dc-bw) solid var(--dc-line)!important}
 .dc-etapa{margin:var(--dc-s1) 0 var(--dc-s4)}
 .dc-etapa .lin{display:flex;justify-content:space-between;gap:var(--dc-s3);font-size:var(--dc-fs-small);color:var(--dc-muted);font-weight:var(--dc-fw-medium)}
 .dc-etapa .lin .n{color:var(--dc-teal-ink);font-weight:var(--dc-fw-semi)}
@@ -94,3 +93,16 @@
 .st-key-grade_hoje_rotina .dc-resumo{grid-template-columns:repeat(2,minmax(0,1fr))}
 .dc-legenda-resumo{font-size:var(--dc-fs-small)!important;line-height:1.45}
 .stApp [class*="st-key-prox_"]{box-shadow:var(--dc-shadow-2)}
+
+/* ---------- Agenda: detalhe do dia ---------- */
+:is(.stApp,[role=dialog]) .cal-sub{margin:var(--dc-s4) 0 var(--dc-s1)!important;font-size:var(--dc-fs-small);font-weight:var(--dc-fw-semi);
+  letter-spacing:.05em;text-transform:uppercase;color:var(--dc-muted)}
+.cal-item{align-items:center}
+.cal-item .cal-ico{width:2rem;height:2rem;border-radius:var(--dc-r-sm)}
+.cal-dose{padding:var(--dc-s2) 0;border-bottom:1px solid var(--dc-line)}
+
+/* legenda dos estados da dose (ui/estados.py) */
+.dc-legenda-estados{display:flex;flex-direction:column;gap:var(--dc-s2)}
+.dc-legenda-estados .it{display:flex;flex-wrap:wrap;align-items:center;gap:var(--dc-s2);font-size:var(--dc-fs-small);color:var(--dc-ink)}
+.dc-legenda-estados .it .dc-status{flex:none}
+[class*="st-key-prox_pendente"]{border-left:4px solid var(--dc-teal)!important}   /* próxima dose: destaque */

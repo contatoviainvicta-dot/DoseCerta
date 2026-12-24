@@ -114,7 +114,7 @@ def linha_do_tempo(repo, dias: int = 7, eu: str | None = None) -> tuple[list[Eve
 
     def recusas():
         for r in repo.recusas_no_periodo(ini, fim):
-            eventos.append(Evento(para_datetime(r["registrado_em"]), "recusa", "Dose não administrada",
+            eventos.append(Evento(para_datetime(r["registrado_em"]), "recusa", "Dose marcada como não tomada",
                                   f'{med(r["medicamento_id"])} · {r["horario"]}',
                                   _quem(nomes, r.get("registrado_por"), r.get("registrado_via"), eu)))
 
@@ -137,7 +137,7 @@ def linha_do_tempo(repo, dias: int = 7, eu: str | None = None) -> tuple[list[Eve
                                   _quem(nomes, s.get("registrado_por"), s.get("registrado_via"), eu)))
 
     parte("doses", doses, *ler_doses)
-    parte("doses não administradas", recusas, *ler_doses)
+    parte("doses marcadas como não tomadas", recusas, *ler_doses)
     parte("aplicações", aplicacoes, *ler_doses)
     parte("sinais vitais", sinais, az.REGISTRAR_SINAIS_VITAIS, az.VISUALIZAR_RELATORIOS)
     parte("sintomas", sintomas, az.REGISTRAR_SINTOMAS, az.VISUALIZAR_RELATORIOS)

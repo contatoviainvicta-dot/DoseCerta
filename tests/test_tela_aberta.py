@@ -8,6 +8,7 @@ import pytest
 from core.tempo import hoje
 from services import autorizador as az
 from services import compartilhar
+from services.autenticacao import ErroConta
 from services.autorizador import AcessoNegado
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
@@ -136,3 +137,30 @@ def test_verificacao_automatica_recarrega_quando_o_acesso_acaba(amb, monkeypatch
     _passar_tempo(monkeypatch, az.VALIDADE_LEITURA_S + 1)
     v.vigia.__wrapped__(repo)
     assert recarregou
+
+
+def test_convite_cancelado_nao_pode_ser_aceito(amb):
+    p, c = amb.conta("ana"), amb.conta("cuidador")
+    codigo = compartilhar.gerar_convite(amb.repo(), p)
+    compartilhar.cancelar_convite(amb.repo(), p, p, compartilhar._hash(codigo))
+    with pytest.raises(ErroConta, match="cancelado"):
+        compartilhar.aceitar(amb.repo(), codigo, c)
+
+
+def test_registrar_dose_depois_da_revogacao_com_a_tela_aberta(amb, monkeypatch):
+    """O cuidador toca em Registrar depois que o paciente tirou o acesso: nada é gravado e não há erro técnico."""
+    from services import registros
+    from services.autorizador import RepoProtegido
+    p, c = amb.conta("ana", com_exemplo=True), amb.conta("cuidador")
+    amb.vincular(p, c)
+    base = amb.protegido(c, p)
+    repo = RepoProtegido(base._repo, base._ctx, base._base, "bloquear", em_callback=lambda: True)   # dentro do botão
+    med = repo.listar_medicamentos()[0]
+    horario = med["horarios"][0]
+    amb.desvincular(p, c, p)
+    _passar_tempo(monkeypatch, az.VALIDADE_LEITURA_S + 1)
+    assert registros.registrar_dose(repo, med["id"], hoje(), horario) is None
+    assert not repo.vinculo_ativo
+    feitas = [d for d in amb.repo(p).doses_no_periodo(hoje(), hoje())
+              if str(d["medicamento_id"]) == str(med["id"]) and d["horario"] == horario]
+    assert not [d for d in feitas if str(d.get("registrado_por") or "") == str(c)]

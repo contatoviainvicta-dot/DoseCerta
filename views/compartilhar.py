@@ -98,7 +98,7 @@ def cartao_convite(codigo: str) -> None:
             return
         if not info and (inst := organizacoes.consultar(obter_repositorio(), codigo)):
             if not inst.get("valido"):
-                st.write("Este convite venceu ou já foi usado. Peça um código novo para a instituição.")
+                st.write("Este convite venceu, foi cancelado ou já foi usado. Peça um código novo para a instituição.")
                 st.button("Entendi", type="primary", width="stretch", key="conv_ok", on_click=_esquecer_convite)
                 return
             como = ("como paciente" if inst["papel"] == "paciente"
@@ -114,7 +114,7 @@ def cartao_convite(codigo: str) -> None:
             st.button("Agora não", type="tertiary", width="stretch", key="conv_nao", on_click=_esquecer_convite)
             return
         if not info or not info["valido"]:
-            st.write("Este convite venceu ou já foi usado. Peça um código novo para a pessoa.")
+            st.write("Este convite venceu, foi cancelado ou já foi usado. Peça um código novo para a pessoa.")
             st.button("Entendi", type="primary", width="stretch", key="conv_ok", on_click=_esquecer_convite)
             return
         quem = info["nome"] or "Uma pessoa"

@@ -163,7 +163,7 @@ def test_tema_graficos_usa_tokens():
     cfg = graficos.configuracao()["config"]
     assert cfg["range"]["category"] == [cor(n) for n in SERIES]
     assert cfg["axis"]["labelColor"] == cor("muted")
-    assert graficos.configuracao(True)["config"]["range"]["category"][0] == cor("teal", True)
+    assert graficos.configuracao(True)["config"]["range"]["category"][0] == cor("chart-1", True)
 
 
 # ---------- layout e navegação (redesign, etapa 2) ----------

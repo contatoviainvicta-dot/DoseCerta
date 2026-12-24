@@ -9,7 +9,7 @@ from data import obter_repositorio, obter_repositorio_paciente  # noqa: E402
 from services.autorizador import AcessoNegado  # noqa: E402
 from services.contexto import VerificacaoIndisponivel, montar  # noqa: E402
 from services.estoque import precisam_reposicao  # noqa: E402
-from ui.componentes import marca, nav_conta, nav_marca, nav_selo  # noqa: E402
+from ui.componentes import e, html, iniciais, marca, nav_conta, nav_marca, nav_selo  # noqa: E402
 from ui.estilo import aplicar_estilo  # noqa: E402
 from ui.sessao import escolher_conta, sincronizar, trocar_conta  # noqa: E402
 from views.compartilhar import aceitar_codigo, cartao_convite  # noqa: E402
@@ -37,8 +37,9 @@ def _seletor_conta(contas: list[dict], ativa: dict) -> None:
     """Quem acompanha outra pessoa escolhe de quem são os remédios na tela."""
     ids = [c["id"] for c in contas]
     nomes = {c["id"]: c["nome"] for c in contas}
-    with st.container(key="seletor_conta", horizontal=True, vertical_alignment="bottom"):
-        st.selectbox("Remédios de", ids, index=ids.index(ativa["id"]), format_func=nomes.get, key="sel_conta",
+    with st.container(key="seletor_conta", horizontal=True, vertical_alignment="center"):
+        html(f'<span class="dc-av" aria-hidden="true">{e(iniciais(nomes.get(ativa["id"], "")))}</span>')
+        st.selectbox("Você está acompanhando", ids, index=ids.index(ativa["id"]), format_func=nomes.get, key="sel_conta",
                      on_change=lambda: trocar_conta(st.session_state["sel_conta"]))
         st.button("Central", icon=":material/dashboard:", key="ir_central", help="Central de cuidados: todos que "
                   "você acompanha", type="primary" if st.session_state.get("aba") == "central" else "secondary",

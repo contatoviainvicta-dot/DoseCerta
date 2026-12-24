@@ -53,7 +53,7 @@ def aceitar(repo, codigo: str, cuidador_id: str) -> str:
         raise ErroConta(ERRO_PROPRIO)
     paciente = repo.aceitar_convite(_hash(codigo), cuidador_id)
     if not paciente:
-        raise ErroConta("Código errado, vencido ou já usado. Peça um código novo para a pessoa.")
+        raise ErroConta("Código errado, vencido, cancelado ou já usado. Peça um código novo para a pessoa.")
     return paciente
 
 

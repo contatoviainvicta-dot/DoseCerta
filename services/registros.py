@@ -55,7 +55,8 @@ def registrar_dose(repo, med_id: str, dia: date, horario: str, tomado_em: dateti
     O banco aceita um único registro por remédio, dia e horário; quem chega depois só é avisado.
     """
     repo.marcar_dose(med_id, dia, horario, tomado_em)
-    linha = next((d for d in repo.doses_no_periodo(dia, dia)
+    # "or []": dentro de um botão, uma leitura barrada (acesso retirado com a tela aberta) devolve None
+    linha = next((d for d in (repo.doses_no_periodo(dia, dia) or [])
                   if str(d["medicamento_id"]) == str(med_id) and d["horario"] == horario), None)
     if not linha or str(linha.get("registrado_por") or "") == str(repo.autor):
         return None

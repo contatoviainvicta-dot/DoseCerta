@@ -1,6 +1,6 @@
 """Inteligência de Adesão: três indicadores calculados só com os registros feitos no app.
 
-- Adesão: das doses programadas, quantas foram registradas como tomadas.
+- Adesão: das doses programadas, quantas foram registradas (registrar não confirma que foi tomada).
 - Pontualidade: das doses registradas, quantas ficaram dentro da janela do horário (1 hora antes ou depois).
 - Continuidade: dos dias monitorados, em quantos todas as doses foram registradas.
 
@@ -20,7 +20,7 @@ REFERENCIA = 80                        # linha de referência usual (80%) nos gr
 
 NOMES = {"adesao": "Adesão", "pontualidade": "Pontualidade", "continuidade": "Continuidade"}
 EXPLICA = {
-    "adesao": "doses programadas registradas como tomadas",
+    "adesao": "doses programadas que foram registradas",
     "pontualidade": f"doses registradas até {JANELA_MIN // 60} hora antes ou depois do horário",
     "continuidade": "dias com todas as doses registradas",
 }

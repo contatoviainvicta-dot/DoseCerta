@@ -22,6 +22,7 @@ from core.tempo import agora, para_datetime
 from services import indicadores as ind_mod
 from services.adesao import Adesao
 from services.sinais import resumir
+from ui.tokens import rgb
 
 # Cores (RGB).
 AZUL = (14, 94, 111)
@@ -36,7 +37,7 @@ ZEBRA = (246, 249, 250)
 # Séries dos gráficos, conferidas para daltonismo.
 SERIE_MAX = (194, 65, 12)          # pressão máxima
 SERIE_MIN = (0, 129, 155)          # pressão mínima / glicemia
-SERIES_IND = {"adesao": (37, 125, 224), "pontualidade": (244, 114, 48), "continuidade": (0, 184, 148)}
+SERIES_IND = {"adesao": rgb("chart-1"), "pontualidade": rgb("chart-2"), "continuidade": rgb("chart-3")}   # tokens.css
 
 MAX_MEDIDAS = 30                   # medidas listadas na tabela de sinais
 MAX_OCORRENCIAS = 20               # linhas nas tabelas de ocorrências
@@ -209,12 +210,13 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
             linha.cell(_t(val), style=FontFace(emphasis="BOLD" if rot == "Paciente" else "", size_pt=10))
 
     # ---------- 2. resumo da adesão ----------
-    titulo("2. Resumo da adesão", "Contagem das doses programadas no período e dos registros de dose tomada.")
+    titulo("2. Resumo da adesão", "Contagem das doses programadas no período e dos registros feitos no app. Registrar não confirma "
+           "que o remédio foi tomado.")
     quadros([
         ("Dias monitorados", str(ind.dias_monitorados), f"de {periodo.dias} dias do período"),
         ("Doses programadas", str(ind.programadas), "conforme os horários cadastrados"),
-        ("Doses registradas", str(ind.registradas), "marcadas como tomadas"),
-        ("Doses sem registro", str(ind.sem_registro), "nem tomada, nem recusa informada"),
+        ("Doses registradas", str(ind.registradas), "registradas no app"),
+        ("Doses sem registro", str(ind.sem_registro), "sem registro e sem aviso de não tomada"),
     ])
     titulo("Indicadores de adesão", nivel=2,
            sub="Calculados apenas com os registros. Pontualidade considera as doses registradas até 1 hora "
@@ -226,7 +228,7 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
                  for k in ("adesao", "pontualidade", "continuidade")], alto=23)
         detalhes = [f"maior sequência de dias completos: {ind.maior_sequencia}"]
         if ind.recusadas:
-            detalhes.append(f"doses recusadas (com motivo informado): {ind.recusadas}")
+            detalhes.append(f"doses marcadas como não tomadas (com motivo informado): {ind.recusadas}")
         if ind.dias_sem_registro:
             detalhes.append(f"dias sem nenhum registro: {ind.dias_sem_registro}")
         texto(" - ".join(detalhes).capitalize() + ".", 8.5, "", SUAVE, 4.3)
@@ -247,12 +249,13 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
                             limite=(0, 100), sufixo="%")
 
         if adesao.por_remedio:
-            titulo("Adesão por medicamento", nivel=2, espaco=_alto_tabela(len(adesao.por_remedio), 7))
+            titulo("Adesão por medicamento", nivel=2, espaco=_alto_tabela(len(adesao.por_remedio), 7),
+                   sub="Não tom. = marcadas como não tomadas (com motivo). Sem reg. = sem registro.")
             with pdf.table(col_widths=(33, 14, 11, 12, 11, 11, 11, 21), line_height=5, padding=1.1,
                            text_align=("LEFT", "CENTER", "CENTER", "CENTER", "CENTER", "CENTER", "CENTER", "LEFT"),
                            **tabela) as t:
                 fonte(8.5)
-                t.row([_t("Medicamento"), "Registradas", _t("Adesão"), "Pontual.", "Recusas", "Sem reg.", "Atrasos",
+                t.row([_t("Medicamento"), "Registradas", _t("Adesão"), "Pontual.", "Não tom.", "Sem reg.", "Atrasos",
                        _t("Horário com mais faltas")])
                 for r in adesao.por_remedio:
                     regs = [x for x in adesao.registros if x.med.id == r.med.id and x.tomada]
@@ -269,7 +272,7 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
         return bytes(pdf.output())
 
     # ---------- 3. medicamentos ----------
-    titulo("3. Medicamentos", "Cadastro atual. Registros = doses marcadas como tomadas / programadas no período.",
+    titulo("3. Medicamentos", "Cadastro atual. Registros = doses registradas / programadas no período.",
            espaco=_alto_tabela(len(meds), 11, 20))
     por_med = {r.med.id: r for r in adesao.por_remedio}
     with pdf.table(col_widths=(28, 26, 16, 15, 17, 14), line_height=5, text_align="LEFT", padding=1.1,
@@ -374,7 +377,7 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
 
     # ---------- 6. ocorrências ----------
     titulo("6. Ocorrências", espaco=60,
-           sub="Doses registradas fora da janela de 1 hora, recusas informadas, doses sem registro e quem fez "
+           sub="Doses registradas fora da janela de 1 hora, doses marcadas como não tomadas, doses sem registro e quem fez "
                "os registros.")
     if not ind.tem_dados:
         vazio("Sem doses programadas no período.")
@@ -386,7 +389,7 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
         quadros([
             ("Registradas com atraso", str(ind.atrasadas), "mais de 1 hora depois do horário"),
             ("Registradas adiantadas", str(ind.adiantadas), "mais de 1 hora antes do horário"),
-            ("Recusadas", str(ind.recusadas), "não tomadas, com motivo informado"),
+            ("Não tomadas", str(ind.recusadas), "marcadas como não tomadas, com motivo"),
             ("Sem registro", str(ind.sem_registro), "nenhuma marcação na dose"),
         ], alto=21)
         extras = []
@@ -398,7 +401,7 @@ def gerar_pdf(perfil: Perfil, meds: list[Medicamento], adesao: Adesao, sinais: l
         if extras:
             texto(" ".join(extras), 8.5, "", SUAVE, 4.3)
 
-        titulo("Recusas informadas", nivel=2, espaco=_alto_tabela(min(len(recusas), 6)),
+        titulo("Doses marcadas como não tomadas", nivel=2, espaco=_alto_tabela(min(len(recusas), 6)),
                sub=f"As {MAX_OCORRENCIAS} mais recentes de {len(recusas)}." if len(recusas) > MAX_OCORRENCIAS else "")
         if not recusas:
             vazio("Nenhuma no período.")
@@ -581,7 +584,7 @@ def _secao_sintomas(pdf, largura, sintomas, adesao, periodo, nomes, titulo, vazi
                    r.ultimo.strftime("%d/%m/%Y")])
 
     titulo("Sintomas e medicamentos no período", nivel=2, espaco=70,
-           sub="Círculos: sintomas (maior = mais intenso, número = intensidade). Traços: doses registradas como tomadas.")
+           sub="Círculos: sintomas (maior = mais intenso, número = intensidade). Traços: doses registradas.")
     _linha_tempo(pdf, largura, sintomas, adesao, periodo)
 
     titulo("Registros de sintomas", nivel=2, espaco=_alto_tabela(min(len(sintomas), 4), 12),
@@ -689,14 +692,14 @@ def _secoes_painel(pdf, adesao, sinais, nomes, titulo, vazio, texto, fonte, tabe
 
     dias = ind_mod.nao_registradas_por_dia(regs)
     titulo("4. Histórico de doses não registradas", espaco=_alto_tabela(min(len(dias), 6), 7),
-           sub="Dias com doses sem registro e, à parte, doses que não foram tomadas com motivo informado (recusas)." +
+           sub="Dias com doses sem registro e, à parte, doses marcadas como não tomadas (com motivo informado)." +
                (f" Os {MAX_OCORRENCIAS} dias mais recentes de {len(dias)}." if len(dias) > MAX_OCORRENCIAS else ""))
     if not dias:
         vazio("Todas as doses do período tiveram registro.")
     else:
         with pdf.table(col_widths=(16, 50, 34), line_height=4.8, text_align="LEFT", padding=1, **tabela) as t:
             fonte(8.5)
-            t.row(["Data", "Sem registro (horário e medicamento)", "Recusadas (motivo)"])
+            t.row(["Data", "Sem registro (horário e medicamento)", "Não tomadas (motivo)"])
             for d, sem, rec in dias[:MAX_OCORRENCIAS]:
                 t.row([f"{d:%d/%m/%Y}",
                        _t("; ".join(f"{r.horario} {r.med.nome_completo}" for r in sorted(sem, key=lambda r: r.horario)) or "-"),
@@ -713,7 +716,7 @@ def _secoes_painel(pdf, adesao, sinais, nomes, titulo, vazio, texto, fonte, tabe
         with pdf.table(col_widths=(40, 15, 15, 15, 15), line_height=4.8, padding=1,
                        text_align=("LEFT", "CENTER", "CENTER", "CENTER", "CENTER"), **tabela) as t:
             fonte(8.5)
-            t.row(["Quem registrou", "Doses tomadas", "Pontualidade", "Recusas", "Medidas"])
+            t.row(["Quem registrou", "Doses registr.", "Pontualidade", "Não tomadas", "Medidas"])
             for a in autores:
                 t.row([_t(a.quem), str(a.doses), _pct(a.pontualidade), str(a.recusas), str(a.medidas)])
         if any(a.quem == "Sem informação" for a in autores):

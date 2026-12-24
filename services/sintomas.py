@@ -31,9 +31,9 @@ class DoseContexto:
     def texto(self) -> str:
         quando = f"{self.data:%d/%m} {self.horario}"
         if self.tomado_em:
-            return f"{quando} {self.med}: tomada às {self.tomado_em.astimezone(FUSO):%H:%M}"
+            return f"{quando} {self.med}: registrada às {self.tomado_em.astimezone(FUSO):%H:%M}"
         if self.recusa:
-            return f"{quando} {self.med}: não tomada ({self.recusa})"
+            return f"{quando} {self.med}: marcada como não tomada ({self.recusa})"
         return f"{quando} {self.med}: sem registro"
 
 

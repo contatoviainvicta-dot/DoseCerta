@@ -218,3 +218,9 @@ def test_icone_remedio_por_unidade_e_injetavel():
     assert icone_remedio(N(injetavel=False, unidade="xarope")) == "pilula"
     for u in ("comprimido", "cápsula", "dose", "aplicação", "outra"):
         assert icone_remedio(N(injetavel=False, unidade=u)) in ICONES
+
+
+def test_metric_card_mostra_zero():
+    from ui.componentes import metric_card
+    assert '<p class="vl">0</p>' in metric_card("Atrasadas", 0, "alerta")
+    assert '<p class="vl"></p>' in metric_card("Sem valor", None)

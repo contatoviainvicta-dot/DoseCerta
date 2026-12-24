@@ -174,7 +174,7 @@ class MemoriaRepo:
         if not c:
             return None
         nome = self.armazem_dados.get(c["paciente_id"], {}).get("perfil", {}).get("nome", "")
-        return {"paciente_id": c["paciente_id"], "nome": nome, "valido": not c["usado"] and c["expira_em"] > agora()}
+        return {"paciente_id": c["paciente_id"], "nome": nome, "valido": not c["usado"] and not c.get("cancelado") and c["expira_em"] > agora()}
 
     def _resumo_conta(self, usuario_id: str) -> dict:
         conta = self._conta(usuario_id) or {}

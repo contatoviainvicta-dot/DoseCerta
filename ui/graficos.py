@@ -21,7 +21,7 @@ def configuracao(contraste: bool = False) -> dict:
         "view": {"stroke": "transparent"},
         "range": {"category": [c(n) for n in SERIES]},
         "axis": {"labelColor": c("muted"), "titleColor": c("muted"), "labelFontSize": 12, "titleFontSize": 12,
-                 "titleFontWeight": 600, "gridColor": c("line"), "domainColor": c("line"), "tickColor": c("line"),
+                 "titleFontWeight": 600, "gridColor": c("chart-grid"), "domainColor": c("line"), "tickColor": c("line"),
                  "labelFont": fonte, "titleFont": fonte},
         "legend": {"labelColor": c("ink"), "titleColor": c("muted"), "labelFontSize": 12, "orient": "top",
                    "labelFont": fonte, "titleFont": fonte, "symbolType": "circle"},

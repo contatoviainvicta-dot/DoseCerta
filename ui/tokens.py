@@ -27,5 +27,12 @@ def cor(nome: str, contraste: bool = False) -> str:
     return tokens(contraste)[chave]
 
 
-# ordem fixa das séries dos gráficos (a cor segue a série, nunca a posição)
-SERIES = ("teal", "info", "warning", "aqua", "deep", "danger")
+# ordem fixa das séries dos gráficos (a cor segue a série, nunca a posição). Três no máximo:
+# a partir da quarta, use pequenos gráficos lado a lado ou agrupe em "Outros"
+SERIES = ("chart-1", "chart-2", "chart-3")
+
+
+def rgb(nome: str, contraste: bool = False) -> tuple[int, int, int]:
+    """cor("chart-1") em (r, g, b), para o PDF."""
+    h = cor(nome, contraste).lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))

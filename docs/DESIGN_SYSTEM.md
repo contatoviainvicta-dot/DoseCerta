@@ -95,6 +95,11 @@ Botões do Streamlit só aceitam ícones Material: usamos o par mais próximo (e
 
 Altair (já instalado). `ui.graficos.ativar()` registra o tema; desenhe com `theme=None`.
 Séries em ordem fixa (`SERIES` em `ui/tokens.py`): a cor segue a série, nunca a posição.
+Cores das séries: `--dc-chart-1` (azul), `--dc-chart-2` (laranja), `--dc-chart-3` (verde-água) e `--dc-chart-grid`
+para a grade. No Alto contraste viram tons mais escuros (`tokens-contraste.css`). As duas paletas passaram no
+validador de cores para daltonismo (todos os pares). São cores de série, não de estado: não use vermelho/âmbar
+para séries. No máximo três séries por gráfico; o nome de cada série aparece na legenda e na tabela "Ver os números".
+O PDF lê as mesmas cores com `ui.tokens.rgb()`.
 
 ## Layout e navegação
 
@@ -129,6 +134,7 @@ e fechar, que confunde no celular.
 | 6 | Remédios e estoque | Indicadores (cadastrados, para repor, acaba primeiro); lista de remédios com `medication_card` e barra de estoque à esquerda, segurança/compras/concluídos à direita no computador; selos que quebram linha; `icone_remedio` compartilhado com o Início |
 | 7 | Central de cuidados e multipaciente | Pendências com `metric_card`; busca e ordem lado a lado; pessoas em `patient_card`, duas por linha no computador; estado da próxima dose e alertas com `status_badge`; faixa "Você está acompanhando" com as iniciais da pessoa; `metric_card` passa a mostrar o valor 0 |
 | 8 | Instituição (painel do administrador e cartão na Rede) | Aviso fixo "sem acesso a dados de saúde"; pendências com `metric_card` e o resumo no título; pacientes e profissionais com `patient_card` e `status_badge`; equipes com selos; código gerado em destaque; no computador, pacientes à esquerda e equipes/profissionais à direita. Permissões e consultas ao banco inalteradas |
+| 9 | Dados e relatórios (tela e PDF) | Gráficos com o tema do app e cores dos tokens (Alto contraste incluído); indicadores com `metric_card`; títulos com `secao`; selos `status_badge`; no computador, adesão/sintomas/injeções à esquerda e medidas/quem registrou/PDF à direita. Vocabulário único: "marcada como não tomada" no lugar de "recusada", "registrada" no lugar de "tomada" (registrar não confirma que foi tomada). Cálculos inalterados |
 
 Regras, etapas, textos de aviso e botões continuam os mesmos. Os indicadores usam as mesmas funções de antes
 (`resumo`, `atrasadas`, `precisam_reposicao`), e a dose em destaque usa uma função só (`hoje._proxima_aberta`)

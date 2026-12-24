@@ -16,7 +16,8 @@ from services import organizacoes as org
 from services import plataforma
 from services.autenticacao import ErroConta
 from services.compartilhar import _hash, link_convite
-from ui.componentes import chip, e, html, secao, svg, titulo_tela
+from ui.componentes import (alert_card, e, empty_state, grade, html, largura_ampla, metric_card, metric_grid,
+                            patient_card, secao, status_badge, titulo_tela)
 from ui.sessao import trocar_conta, usuario_atual
 from views import auditoria
 
@@ -73,9 +74,8 @@ def _autorizar(org_id: str, nome: str) -> None:
 
 def _paciente(o: dict) -> None:
     oid, nome, status = str(o["organizacao_id"]), o["nome"], o["status"]
-    html(f'<div class="dc dc-row" style="margin-top:.4rem"><div><b>{e(nome)}</b><br>'
-         f'<span class="dc-mu" style="font-size:.9rem">{e(org.TIPOS.get(o.get("tipo"), ""))}</span></div>'
-         f'<span>{chip(org.STATUS.get(status, status), TOM_STATUS.get(status, ""))}</span></div>')
+    html(patient_card(nome, org.TIPOS.get(o.get("tipo"), ""),
+                      [status_badge(org.STATUS.get(status, status), TOM_STATUS.get(status, ""))]))
     quem = [f"equipe {x}" for x in o.get("equipes") or []] + list(o.get("pessoas") or [])
     if quem:
         st.caption("Quem atende você: " + ", ".join(quem))
@@ -112,9 +112,8 @@ def _paciente(o: dict) -> None:
 def _membro(o: dict) -> None:
     oid, nome, papel = str(o["organizacao_id"]), o["nome"], o["papel"]
     equipes = o.get("equipes") or []
-    html(f'<div class="dc dc-row" style="margin-top:.4rem"><div><b>{e(nome)}</b><br>'
-         f'<span class="dc-mu" style="font-size:.9rem">{e("Equipes: " + ", ".join(equipes) if equipes else "Sem equipe")}'
-         f'</span></div><span>{chip(org.nome_papel(papel))}</span></div>')
+    html(patient_card(nome, "Equipes: " + ", ".join(equipes) if equipes else "Sem equipe",
+                      [status_badge(org.nome_papel(papel), "brand", "pessoa")]))
     if papel == "admin_institucional":
         st.button("Abrir painel da instituição", type="primary", width="stretch", icon=":material/apartment:",
                   key=f"painel_{oid[:8]}", on_click=_ir_painel, args=(oid,))
@@ -137,22 +136,22 @@ def cartao() -> None:
         como_membro = org.minhas(base, eu)
     except ErroConta as erro:
         with st.container(key="card_instituicoes"):
-            st.subheader("Instituições")
+            secao("Instituições")
             st.caption(str(erro))
         return
     pode_criar = plataforma.pode_criar_instituicao(base, eu)     # o banco confere de novo ao criar
     if not (como_paciente or como_membro or pode_criar):
         return
     with st.container(key="card_instituicoes"):
-        st.subheader("Instituições")
+        secao("Instituições")
         if como_paciente:
-            st.markdown("**Que atendem você**")
+            html('<p class="dc org-grupo">Que atendem você</p>')
             for o in como_paciente:
                 _paciente(o)
         if como_membro:
             if como_paciente:
                 st.divider()
-            st.markdown("**Onde você trabalha**")
+            html('<p class="dc org-grupo">Onde você trabalha</p>')
             for o in como_membro:
                 _membro(o)
         if not como_paciente and not como_membro:
@@ -189,10 +188,8 @@ def _codigo_gerado(org_id: str) -> None:
         return
     _, codigo, papel = gerado
     quem = "o paciente" if papel == "paciente" else f"a pessoa ({org.nome_papel(papel).lower()})"
-    html(f'<div class="dc dc-aviso ok" style="display:block;text-align:center;color:var(--ink)">'
-         f'<p class="dc-mu" style="margin:0">Código para {e(quem)}</p>'
-         f'<p style="font-size:2rem;font-weight:800;letter-spacing:.12em;margin:0">{e(codigo)}</p>'
-         f'<p class="dc-mu" style="margin:0;font-size:.9rem">Vale {org.CONVITE_HORAS} horas e uma vez só.</p></div>')
+    html(f'<div class="dc org-codigo" role="status"><p class="lb">Código para {e(quem)}</p>'
+         f'<p class="cd">{e(codigo)}</p><p class="ht">Vale {org.CONVITE_HORAS} horas e uma vez só.</p></div>')
     if link := link_convite(st.context.url, codigo):
         st.code(link, language=None)
     st.caption("A pessoa abre o link (ou digita o código em Rede › Conta compartilhada) e entra com o e-mail dela."
@@ -259,26 +256,26 @@ def _pacientes(org_id: str, dados: dict, ind: dict) -> None:
     opcoes = {f"Equipe {q['nome']}": ("equipe", q["id"]) for q in dados["equipes"]}
     opcoes.update({f"{m['nome']} ({org.nome_papel(m['papel']).lower()})": ("membro", m["usuario_id"]) for m in clinicos})
     with st.container(key="card_org_pacientes"):
-        st.subheader("Pacientes")
+        secao("Pacientes", _qtd(len(dados["pacientes"]), "paciente", "pacientes"))
         st.caption("Você vê só o nome e a situação. Os dados de saúde aparecem apenas para quem está atribuído "
                    "e só depois que o paciente autoriza.")
         if not dados["pacientes"]:
-            st.write("Nenhum paciente ainda. Gere um código e envie para ele.")
+            empty_state("Nenhum paciente ainda", "Gere um código e envie para ele.", "pessoas")
         lista = _filtrar_pacientes(ind, dados)
         if dados["pacientes"] and not lista:
-            st.caption("Nenhum paciente com essa busca ou filtro.")
+            empty_state("Nenhum paciente encontrado", "Confira a busca ou escolha outro filtro.", "pessoas")
         paginas = max(1, -(-len(lista) // POR_PAGINA))
         pagina = min(st.session_state.get("org_pac_pagina", 0), paginas - 1)
         for p in lista[pagina * POR_PAGINA:(pagina + 1) * POR_PAGINA]:
             pid, status = p["paciente_id"], p["autorizacao"]
-            alerta = chip("Sem cuidador", "bad") + " " if p["sem_cuidador"] else ""
-            html(f'<div class="dc dc-row" style="margin-top:.5rem"><b>{e(p["nome"])}</b>'
-                 f'<span>{alerta}{chip(org.STATUS.get(status, status).replace("sua ", ""), TOM_STATUS.get(status, ""))}'
-                 f'</span></div>')
             atrib = p.get("atribuicoes") or []
-            st.caption("Atendido por: " + ", ".join(f"equipe {a['equipe']}" if a.get("equipe") else a.get("membro") or ""
-                                                   for a in atrib) + (" (equipe sem ninguém)" if atrib and not p["atendentes"] else "")
-                       if atrib else "Ainda sem equipe ou pessoa.")
+            atendido = ("Atendido por: " + ", ".join(f"equipe {a['equipe']}" if a.get("equipe") else a.get("membro") or ""
+                                                     for a in atrib) + (" (equipe sem ninguém)" if atrib and not p["atendentes"] else "")
+                        if atrib else "Ainda sem equipe ou pessoa.")
+            selos = [status_badge(org.STATUS.get(status, status).replace("sua ", ""), TOM_STATUS.get(status, ""))]
+            if p["sem_cuidador"]:
+                selos.insert(0, status_badge("Sem cuidador", "bad"))
+            html(f'<div class="dc org-item">{patient_card(p["nome"], atendido, selos)}</div>')
             with st.popover("Atribuir / retirar", width="stretch", icon=":material/assignment_ind:"):
                 if opcoes:
                     with st.form(f"form_atr_{pid[:8]}", border=False):
@@ -309,7 +306,7 @@ def _pacientes(org_id: str, dados: dict, ind: dict) -> None:
 def _membros(org_id: str, dados: dict, ind: dict) -> None:
     eu = _eu()
     with st.container(key="card_org_membros"):
-        st.subheader("Profissionais")
+        secao("Profissionais", _qtd(len(dados["membros"]), "membro", "membros"))
         membros = dados["membros"]
         if len(membros) > 6:
             busca = _normal(st.text_input("Buscar profissional", placeholder="Buscar pelo nome", key="org_mem_busca",
@@ -323,8 +320,7 @@ def _membros(org_id: str, dados: dict, ind: dict) -> None:
             if m["papel"] != papel_atual:
                 papel_atual = m["papel"]
                 n = sum(x["papel"] == papel_atual for x in dados["membros"])
-                html(f'<p class="dc dc-mu" style="margin:.8rem 0 0;font-size:.85rem;font-weight:700;'
-                     f'text-transform:uppercase;letter-spacing:.04em">{e(org.nome_papel(papel_atual))} · {n}</p>')
+                html(f'<p class="dc org-grupo">{e(org.nome_papel(papel_atual))} · {n}</p>')
             info = ind["membros"].get(mid, {"pacientes": 0, "equipes": []})
             if m["papel"] == "admin_institucional":
                 detalhe = "Organiza a instituição · sem acesso a dados de saúde"
@@ -333,9 +329,9 @@ def _membros(org_id: str, dados: dict, ind: dict) -> None:
                     f'{info["pacientes"]} paciente{"s" if info["pacientes"] != 1 else ""}',
                     ("Equipes: " + ", ".join(info["equipes"])) if info["equipes"] else "Sem equipe"]))
             parado = (m["papel"] != "admin_institucional" and not info["pacientes"] and not info["equipes"])
-            html(f'<div class="dc dc-row" style="margin-top:.4rem"><div><b>{e(m["nome"])}{" (você)" if mid == eu else ""}</b>'
-                 f'<br><span class="dc-mu" style="font-size:.85rem">{e(detalhe)}</span></div>'
-                 f'<span>{chip("Sem pacientes", "wa") if parado else ""}</span></div>')
+            html('<div class="dc org-item">'
+                 + patient_card(m["nome"] + (" (você)" if mid == eu else ""), detalhe,
+                                [status_badge("Sem pacientes", "wa")] if parado else None) + "</div>")
             if mid != eu:
                 with st.popover("Remover", width="stretch", icon=":material/person_remove:"):
                     st.write(f"**{m['nome']}** perde na hora o acesso aos pacientes desta instituição.")
@@ -368,17 +364,17 @@ def _equipes(org_id: str, dados: dict, ind: dict) -> None:
              for m in dados["membros"] if m["papel"] != "admin_institucional"}
     por_id = {v: k for k, v in nomes.items()}
     with st.container(key="card_org_equipes"):
-        st.subheader("Equipes")
+        secao("Equipes", _qtd(len(dados["equipes"]), "equipe", "equipes"))
         if not dados["equipes"]:
             st.caption("Equipes ajudam a dividir os pacientes (ex.: Manhã, Noite, Ala B).")
         for q in dados["equipes"]:
             qid = str(q["id"])
             membros = {str(x) for x in q.get("membros") or []}
             n = indic.get(qid, {"membros": 0, "pacientes": 0, "aguardando": 0})
-            chips = (chip(f'{n["membros"]} membro{"s" if n["membros"] != 1 else ""}', "" if n["membros"] else "wa") + " "
-                     + chip(f'{n["pacientes"]} paciente{"s" if n["pacientes"] != 1 else ""}')
-                     + (" " + chip(f'{n["aguardando"]} aguardando', "wa") if n["aguardando"] else ""))
-            html(f'<p class="dc" style="margin:.6rem 0 0"><b>{e(q["nome"])}</b> {chips}<br><span class="dc-mu" style="font-size:.9rem">'
+            selos = (status_badge(f'{n["membros"]} membro{"s" if n["membros"] != 1 else ""}', "brand" if n["membros"] else "wa", "pessoas")
+                     + " " + status_badge(f'{n["pacientes"]} paciente{"s" if n["pacientes"] != 1 else ""}', "brand", "pessoa")
+                     + (" " + status_badge(f'{n["aguardando"]} aguardando', "wa") if n["aguardando"] else ""))
+            html(f'<p class="dc org-equipe"><b>{e(q["nome"])}</b> {selos}<br><span class="dc-mu">'
                  f'{e(", ".join(por_id.get(x, "") for x in membros if x in por_id) or "Sem membros")}</span></p>')
             with st.popover("Membros da equipe", width="stretch", icon=":material/groups:"):
                 chave = f"eqm_{qid[:8]}"
@@ -411,17 +407,15 @@ def _convites(org_id: str, dados: dict) -> None:
             st.button("Cancelar", key=f"corg_{c['codigo_hash'][-12:]}", icon=":material/block:", on_click=cancelar)
 
 
-def _pendencias(ind: dict) -> None:
+def _pendencias(ind: dict, resumo: str) -> None:
     """Pendências administrativas (nada de saúde: quem atende quem e a situação da autorização)."""
     pend = ind["pendencias"]
     tiles = [("bad", "alerta", pend["sem_cuidador"], "Pacientes sem cuidador"),
              ("wa", "relogio", pend["aguardando"], "Aguardando autorização"),
              ("wa", "pendente", pend["equipes_vazias"], "Equipes sem membros"),
              ("info", "bloqueio", pend["membros_parados"], "Profissionais sem pacientes")]
-    secao("Pendências", "da organização")
-    html('<div class="dc dc-resumo">' + "".join(
-        f'<div class="dc-tile {t if v else "ok"}"><div class="t-ico">{svg(i, 18, 2.2)}</div>'
-        f'<p class="v">{v}</p><p class="l">{rot}</p></div>' for t, i, v, rot in tiles) + '</div>')
+    secao("Pendências", resumo)
+    metric_grid([metric_card(rot, v, i, t if v else "ok") for t, i, v, rot in tiles])
 
 
 def _historico(org_id: str) -> None:
@@ -462,7 +456,7 @@ def render_painel() -> None:
         return
     if not admin:
         titulo_tela("Instituição")
-        st.info("Você não administra nenhuma instituição.")
+        empty_state("Você não administra nenhuma instituição", "O painel aparece para o administrador.", "predio")
         return
     ids = [str(o["organizacao_id"]) for o in admin]
     if st.session_state.get("_org_ativa") not in ids:
@@ -477,16 +471,26 @@ def render_painel() -> None:
         st.error(str(erro))
         return
     info = dados["organizacao"]
+    largura_ampla()
     titulo_tela(info["nome"], f"{org.TIPOS.get(info.get('tipo'), '')} · painel do administrador")
-    secao("Resumo", " · ".join(_qtd(len(dados[k]), um, varios) for k, um, varios in (
-        ("pacientes", "paciente", "pacientes"), ("membros", "membro", "membros"), ("equipes", "equipe", "equipes"))))
+    alert_card("Você organiza a instituição, sem acesso a dados de saúde",
+               "Aqui aparecem só nomes, equipes e a situação da autorização de cada paciente.", "info", "escudo")
+    resumo = " · ".join(_qtd(len(dados[k]), um, varios) for k, um, varios in (
+        ("pacientes", "paciente", "pacientes"), ("membros", "membro", "membros"), ("equipes", "equipe", "equipes")))
     ind = org.indicadores(dados)
     if dados["pacientes"] or dados["membros"]:
-        _pendencias(ind)
+        _pendencias(ind, resumo)
+    else:
+        secao("Resumo", resumo)
     _codigo_gerado(org_id)
-    _pacientes(org_id, dados, ind)
-    _equipes(org_id, dados, ind)
-    _membros(org_id, dados, ind)
+    # computador: pacientes à esquerda; equipes e profissionais à direita. Celular: um embaixo do outro
+    with grade("org_painel"):
+        col_pac, col_lado = st.columns([3, 2], gap="medium")
+    with col_pac:
+        _pacientes(org_id, dados, ind)
+    with col_lado:
+        _equipes(org_id, dados, ind)
+        _membros(org_id, dados, ind)
     _convites(org_id, dados)
     _historico(org_id)
     auditoria.da_instituicao(org_id)

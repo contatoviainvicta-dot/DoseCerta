@@ -17,7 +17,11 @@ from services.adesao import autores_das_doses, calcular
 from services.compartilhar import nome_exibicao
 from services.agenda import carregar_recusas, mapa_tomadas
 from services.relatorio_pdf import Periodo, gerar_pdf
-from ui.componentes import chip, e, html, titulo_tela
+from ui import graficos
+from ui import estados as est
+from ui.componentes import (e, empty_state, grade, html, largura_ampla, metric_card, metric_grid, secao, status_badge,
+                            titulo_tela)
+from ui.tokens import cor
 from ui.dialogos import registrar_aplicacao, registrar_sintoma
 from views import consultas
 from views import registros as registros_view
@@ -45,12 +49,22 @@ MEDIDAS = {"Pressão": "pressao", "Glicemia": "glicemia", "Batimentos": "frequen
 def _chip_ref(s: SinalVital) -> str:
     if s.na_meta is None:
         return ""
-    return chip("Na referência", "ok") if s.na_meta else chip("Fora da referência", "bad")
-# Cores das séries (conferidas para daltonismo); os nomes também aparecem na legenda e na tabela.
-CORES_IND = {"adesao": "#257DE0", "pontualidade": "#F47230", "continuidade": "#00B894"}
+    return status_badge("Na referência", "ok") if s.na_meta else status_badge("Fora da referência", "bad")
+# Cores das séries: tokens --dc-chart-* (conferidos para daltonismo; mais escuros no Alto contraste).
+# Os nomes também aparecem na legenda e na tabela "Ver os números", então a cor nunca é a única pista.
+_CONTRASTE = False
+
+
+def _c(nome: str) -> str:
+    return cor(nome, _CONTRASTE)
+
+
+def _cores_ind() -> dict[str, str]:
+    return {"adesao": _c("chart-1"), "pontualidade": _c("chart-2"), "continuidade": _c("chart-3")}
 
 
 def render(repo, perfil: Perfil) -> None:
+    largura_ampla()
     titulo_tela("Dados e relatórios", "Adesão, sinais vitais, sintomas, injeções e relatório para o médico")
     try:  # relatórios e PDF seguem a permissão (conferida no servidor e registrada na auditoria)
         if hasattr(repo, "exigir"):
@@ -60,6 +74,9 @@ def render(repo, perfil: Perfil) -> None:
         st.session_state.pop("_negado", None)
         st.info(str(negado), icon=":material/lock:")
         return
+    global _CONTRASTE
+    _CONTRASTE = perfil.paleta == "contraste"
+    graficos.ativar(_CONTRASTE)           # tema dos gráficos (fonte, eixos, grade) com as cores do app
     dia = hoje()
     escolha = st.segmented_control("Período", list(PERIODOS), default=f"{DIAS_RELATORIO} dias", key="periodo_rel",
                                    width="stretch", label_visibility="collapsed") or f"{DIAS_RELATORIO} dias"
@@ -81,11 +98,14 @@ def render(repo, perfil: Perfil) -> None:
 
     consultas.cartao(repo)
 
-    with st.container(key="card_adesao"):
+    # computador: adesão, sintomas e injeções à esquerda; medidas, quem registrou e PDF à direita
+    with grade("relatorios"):
+        col_esq, col_dir = st.columns([3, 2], gap="medium")
+    with col_esq, st.container(key="card_adesao"):
         _indicadores(adesao, ind, n, perfil)
 
-    with st.container(key="card_vitais"):
-        st.subheader("Registrar hoje")
+    with col_dir, st.container(key="card_vitais"):
+        secao("Registrar hoje")
         tipo = st.segmented_control("Medida", list(MEDIDAS), default="Pressão", key="tipo_vital",
                                     width="stretch", label_visibility="collapsed") or "Pressão"
         with st.form("form_vital", clear_on_submit=True, border=False):
@@ -117,9 +137,9 @@ def render(repo, perfil: Perfil) -> None:
                         st.session_state["_aviso"] = "Registro salvo"
                         st.rerun()
 
-        st.markdown("**Histórico recente**")
+        html('<p class="dc rel-sub">Histórico recente</p>')
         if not sinais:
-            st.caption("Nenhum registro ainda.")
+            empty_state("Nenhuma medida registrada", "Registre pressão, glicemia, batimentos ou peso acima.", "atividade")
         for s in sinais[:6]:
             c1, c2 = st.columns([5, 1], vertical_alignment="center")
             c1.markdown(f'<div class="dc"><p class="dc-mu" style="font-size:.9rem;margin:0">{s.nome} · {quando(s.medido_em)}</p>'
@@ -135,25 +155,25 @@ def render(repo, perfil: Perfil) -> None:
     lista_sintomas = sintomas.listar(repo, _inicio_dt(inicio))
     if lista_sintomas:
         sintomas.com_contexto(lista_sintomas, meds, mapa_tomadas(linhas), recusas)
-    with st.container(key="card_sintomas"):
+    with col_esq, st.container(key="card_sintomas"):
         _diario(repo, lista_sintomas, linhas, meds, nomes, n)
 
     injetaveis = [m for m in meds if m.injetavel]
     aplicacoes = injecoes.listar(repo, min(_inicio_dt(inicio), agora() - timedelta(days=100))) if injetaveis else []
     if injetaveis:
-        with st.container(key="card_injecoes"):
+        with col_esq, st.container(key="card_injecoes"):
             _injecoes(repo, injetaveis, aplicacoes, nomes)
 
-    with st.container(key="card_quem_registrou"):
-        st.subheader("Quem registrou")
+    with col_dir, st.container(key="card_quem_registrou"):
+        secao("Quem registrou")
         with st.expander(f"Registros dos últimos {registros_view.DIAS} dias, com o autor"):
             registros_view.mostrar(repo)
 
-    with st.container(key="card_pdf"):
-        st.subheader("Relatório para o médico")
+    with col_dir, st.container(key="card_pdf"):
+        secao("Relatório para o médico")
         st.caption(f"PDF dos últimos {n} dias, em 7 partes: identificação, resumo e indicadores de adesão, "
                    "medicamentos (com o histórico de alterações e os pontos para conferência), sinais vitais, diário de sintomas (ao lado das "
-                   "doses), ocorrências (recusas e quem registrou cada dose) e espaço para a consulta. "
+                   "doses), ocorrências (doses marcadas como não tomadas e quem registrou cada dose) e espaço para a consulta. "
                    "Traz só os dados registrados, sem interpretação médica.")
         anotacoes = st.text_area("Observações do paciente ou do cuidador (opcional)", key="anotacoes_pdf",
                                  max_chars=1200, placeholder="Ex.: tontura pela manhã em 3 dias; esqueceu a dose da "
@@ -208,7 +228,7 @@ def _proxima_consulta(repo) -> Consulta | None:
 
 
 def _indicadores(adesao, ind, n: int, perfil: Perfil) -> None:
-    st.subheader("Indicadores de adesão")
+    secao("Indicadores de adesão")
     if ind.periodo_incompleto and perfil.iniciado_em:
         st.caption(f"Com dados de {ind.dias_monitorados} dos últimos {n} dias: o uso do app começou em "
                    f"{perfil.iniciado_em:%d/%m}. Ontem é o último dia contado.")
@@ -218,20 +238,14 @@ def _indicadores(adesao, ind, n: int, perfil: Perfil) -> None:
         st.write("Os indicadores aparecem a partir de amanhã, depois do seu primeiro dia completo de registros.")
         return
 
-    quadros = "".join(
-        f'<div style="display:flex;align-items:center;justify-content:space-between;gap:.8rem;'
-        f'background:var(--ps);border-radius:14px;padding:.55rem .85rem;margin-bottom:.4rem">'
-        f'<div><p style="margin:0;font-weight:700;color:var(--ink)">{indicadores.NOMES[k]}</p>'
-        f'<p style="margin:0;font-size:.85rem;color:var(--mu);line-height:1.3">{e(indicadores.EXPLICA[k])}</p></div>'
-        f'<p style="margin:0;font-size:1.9rem;font-weight:700;color:var(--ink);white-space:nowrap">'
-        f'{"-" if ind.valor(k) is None else str(ind.valor(k)) + "%"}</p></div>'
-        for k in ("adesao", "pontualidade", "continuidade"))
-    html(f'<div class="dc">{quadros}</div>')
+    icones = {"adesao": "ok_circulo", "pontualidade": "relogio", "continuidade": "calendario"}
+    metric_grid([metric_card(indicadores.NOMES[k], "-" if ind.valor(k) is None else f"{ind.valor(k)}%", icones[k],
+                             dica=indicadores.EXPLICA[k]) for k in ("adesao", "pontualidade", "continuidade")])
     extra = [f"{ind.registradas} de {ind.programadas} doses registradas",
              f"{ind.sem_registro} sem registro" if ind.sem_registro else "nenhuma sem registro",
-             *([f"{ind.recusadas} {'recusada' if ind.recusadas == 1 else 'recusadas'}"] if ind.recusadas else []),
+             *([f"{ind.recusadas} {'marcada como não tomada' if ind.recusadas == 1 else 'marcadas como não tomadas'}"] if ind.recusadas else []),
              f"maior sequência: {ind.maior_sequencia} {'dia completo' if ind.maior_sequencia == 1 else 'dias completos'}"]
-    html(f'<p class="dc dc-mu" style="margin:.5rem 0 0;font-size:.9rem">{" · ".join(extra)}</p>')
+    html(f'<p class="dc rel-extra">{e(" · ".join(extra))}</p>')
 
     if len(ind.blocos) >= 2:
         chaves = ("adesao", "pontualidade") if ind.diario else ("adesao", "pontualidade", "continuidade")
@@ -244,24 +258,24 @@ def _indicadores(adesao, ind, n: int, perfil: Perfil) -> None:
                                    "Valor": getattr(b, k)})
         df = pd.DataFrame(linhas)
         nomes = [indicadores.NOMES[k] for k in chaves]
-        cor = alt.Color("Indicador:N", scale=alt.Scale(domain=nomes, range=[CORES_IND[k] for k in chaves]),
+        cor = alt.Color("Indicador:N", scale=alt.Scale(domain=nomes, range=[_cores_ind()[k] for k in chaves]),
                         legend=None)
         x = alt.X("Fim:T", axis=alt.Axis(title=None, format="%d/%m", labelAngle=0, tickCount=4, grid=False))
         piso = max(min(min(df["Valor"]) - 10, 70) // 10 * 10, 0)       # aproxima as linhas sem cortar nenhuma
         y = alt.Y("Valor:Q", scale=alt.Scale(domain=[piso, 100]),
                   axis=alt.Axis(title=None, values=list(range(100, int(piso) - 1, -10 if piso >= 60 else -20)),
-                                labelExpr="datum.value + '%'", gridColor="#E6ECEF"))
+                                labelExpr="datum.value + '%'", gridColor=_c("chart-grid")))
         dica = [alt.Tooltip("Período:N"), alt.Tooltip("Indicador:N"), alt.Tooltip("Valor:Q", format=".0f", title="%")]
         base = alt.Chart(df).encode(x=x, y=y, color=cor)
         ref = alt.Chart(pd.DataFrame({"Valor": [indicadores.REFERENCIA]})).mark_rule(
-            strokeDash=[4, 3], color="#8A99A1", strokeWidth=1).encode(y=y)
+            strokeDash=[4, 3], color=_c("muted"), strokeWidth=1).encode(y=y)
         grafico = (ref + base.mark_line(strokeWidth=2) +
                    base.mark_point(filled=True, size=70, stroke="white", strokeWidth=1.5, opacity=1, clip=False).encode(tooltip=dica)
                    ).properties(height=190)
-        html(f'<p class="dc" style="margin:.8rem 0 0"><b>Evolução {"por dia" if ind.diario else "por semana"}</b></p>')
-        st.altair_chart(grafico, width="stretch")
+        html(f'<p class="dc rel-sub">Evolução {"por dia" if ind.diario else "por semana"}</p>')
+        st.altair_chart(grafico, width="stretch", theme=None)
         html('<div class="dc dc-legenda">' + "".join(
-            f'<span><i style="background:{CORES_IND[k]};border-radius:50%"></i>{indicadores.NOMES[k]}</span>' for k in chaves)
+            f'<span><i style="background:{_cores_ind()[k]};border-radius:50%"></i>{indicadores.NOMES[k]}</span>' for k in chaves)
              + '</div>')
         st.caption("Linha tracejada: referência usual de 80% para adesão." +
                    (" A continuidade aparece no gráfico nos períodos de 30 e 90 dias." if ind.diario else ""))
@@ -272,23 +286,24 @@ def _indicadores(adesao, ind, n: int, perfil: Perfil) -> None:
                          column_config={x: st.column_config.NumberColumn(format="%d%%") for x in nomes})
 
     if len(adesao.por_remedio) > 1 or adesao.esquecidas or adesao.recusadas:
-        st.markdown("**Por remédio**")
+        html('<p class="dc rel-sub">Por remédio</p>')
         for r in adesao.por_remedio:
             pct = r.percentual or 0
             obs = []
             if r.esquecidas:
                 obs.append(f"{r.esquecidas} sem registro")
             if r.recusadas:
-                obs.append(f"{r.recusadas} {'recusada' if r.recusadas == 1 else 'recusadas'}")
+                obs.append(f"{r.recusadas} {'marcada como não tomada' if r.recusadas == 1 else 'marcadas como não tomadas'}")
             if r.atrasadas:
                 obs.append(f"{r.atrasadas} com atraso")
             html(f'<div class="dc dc-row" style="gap:.6rem;margin:.15rem 0"><span><b>{e(r.med.nome_completo)}</b>'
                  f'<br><span class="dc-mu" style="font-size:.85rem">{" · ".join(obs) or "Todas registradas"}</span></span>'
-                 f'{chip(f"{pct}%", "ok" if pct >= 80 else "bad")}</div>')
+                 f'{status_badge(f"{pct}%", "ok" if pct >= 80 else "bad")}</div>')
 
 
 # ---------------------------------------------------------------- painel de inteligência
-CORES_HORARIO = {"Com atraso": "#257DE0", "Sem registro": "#F47230"}
+def _cores_horario() -> dict[str, str]:
+    return {"Com atraso": _c("chart-1"), "Sem registro": _c("chart-2")}
 
 
 def _painel(repo, perfil: Perfil, meds, adesao, ind, sinais, n: int, inicio, dia) -> None:
@@ -299,39 +314,41 @@ def _painel(repo, perfil: Perfil, meds, adesao, ind, sinais, n: int, inicio, dia
         return
 
     with st.container(key="card_painel_meds"):
-        st.subheader("Comparação entre medicamentos")
-        st.caption("Adesão de cada remédio no período (doses registradas como tomadas ÷ programadas).")
+        secao("Comparação entre medicamentos")
+        st.caption("Adesão de cada remédio no período (doses registradas ÷ programadas). Registrar não confirma que o "
+                   "remédio foi tomado.")
         lista = indicadores.por_medicamento(regs)
         df = pd.DataFrame([{"Remédio": m.nome, "Adesão": m.adesao or 0, "Rótulo": f"{m.adesao or 0}%",
                             "Doses": f"{m.registradas} de {m.programadas}"} for m in lista])
         x = alt.X("Adesão:Q", scale=alt.Scale(domain=[0, 115], nice=False),
                   axis=alt.Axis(title=None, values=[0, 20, 40, 60, 80, 100], labelExpr="datum.value + '%'",
-                                gridColor="#E6ECEF"))
+                                gridColor=_c("chart-grid")))
         y = alt.Y("Remédio:N", sort=None, axis=alt.Axis(title=None, labelLimit=150, ticks=False, domain=False))
         dica = [alt.Tooltip("Remédio:N"), alt.Tooltip("Adesão:Q", format=".0f", title="Adesão (%)"),
                 alt.Tooltip("Doses:N", title="Registradas")]
-        barras = alt.Chart(df).mark_bar(color=CORES_IND["adesao"], cornerRadiusEnd=4, height=18).encode(
+        barras = alt.Chart(df).mark_bar(color=_cores_ind()["adesao"], cornerRadiusEnd=4, height=18).encode(
             x=x, y=y, tooltip=dica)
-        rotulos = alt.Chart(df).mark_text(align="left", dx=5, color="#13232B", fontWeight="bold").encode(
+        rotulos = alt.Chart(df).mark_text(align="left", dx=5, color=_c("ink"), fontWeight="bold").encode(
             x=x, y=y, text="Rótulo:N")
         ref = alt.Chart(pd.DataFrame({"Adesão": [indicadores.REFERENCIA]})).mark_rule(
-            strokeDash=[4, 3], color="#13232B", strokeWidth=1.5).encode(x=x)
-        st.altair_chart((barras + ref + rotulos).configure_view(stroke=None).properties(height=max(90, 34 * len(lista))), width="stretch")
+            strokeDash=[4, 3], color=_c("ink"), strokeWidth=1.5).encode(x=x)
+        st.altair_chart((barras + ref + rotulos).configure_view(stroke=None).properties(height=max(90, 34 * len(lista))), width="stretch", theme=None)
         st.caption("Linha tracejada: referência usual de 80%.")
         tabela = pd.DataFrame([{"Remédio": m.nome, "Adesão": m.adesao, "Pontualidade": m.pontualidade,
-                                "Com atraso": m.atrasadas, "Recusas": m.recusadas, "Sem registro": m.sem_registro}
+                                "Com atraso": m.atrasadas, "Marcadas como não tomadas": m.recusadas, "Sem registro": m.sem_registro}
                                for m in lista])
         st.dataframe(tabela, hide_index=True, width="stretch",
                      column_config={"Adesão": st.column_config.NumberColumn(format="%d%%"),
                                     "Pontualidade": st.column_config.NumberColumn(format="%d%%")})
 
     with st.container(key="card_painel_horarios"):
-        st.subheader("Horários com mais atrasos e faltas")
+        secao("Horários com mais atrasos e faltas")
         horarios = indicadores.por_horario(regs)
         if not horarios:
             st.write("Nenhum atraso nem dose sem registro no período.")
         else:
-            st.caption("Com atraso: registrada mais de 1 hora depois do horário. Sem registro: nem tomada, nem recusa.")
+            st.caption("Com atraso: registrada mais de 1 hora depois do horário. Sem registro: ninguém registrou a dose "
+                       "nem avisou que ela não seria tomada.")
             linhas = [{"Horário": h.horario, "Tipo": tipo, "Doses": q, "Ordem": i}
                       for h in horarios for i, (tipo, q) in enumerate((("Com atraso", h.atrasadas),
                                                                         ("Sem registro", h.sem_registro))) if q]
@@ -339,35 +356,35 @@ def _painel(repo, perfil: Perfil, meds, adesao, ind, sinais, n: int, inicio, dia
             maior = max(h.problemas for h in horarios)
             grafico = alt.Chart(df).mark_bar(height=18, stroke="white", strokeWidth=2).encode(
                 x=alt.X("Doses:Q", stack="zero", scale=alt.Scale(domain=[0, maior]),
-                        axis=alt.Axis(title=None, tickMinStep=1, format="d", gridColor="#E6ECEF")),
+                        axis=alt.Axis(title=None, tickMinStep=1, format="d", gridColor=_c("chart-grid"))),
                 y=alt.Y("Horário:N", sort=[h.horario for h in horarios],
                         axis=alt.Axis(title=None, ticks=False, domain=False)),
-                color=alt.Color("Tipo:N", scale=alt.Scale(domain=list(CORES_HORARIO), range=list(CORES_HORARIO.values())),
+                color=alt.Color("Tipo:N", scale=alt.Scale(domain=list(_cores_horario()), range=list(_cores_horario().values())),
                                 legend=None),
                 order=alt.Order("Ordem:Q"),
                 tooltip=[alt.Tooltip("Horário:N"), alt.Tooltip("Tipo:N"), alt.Tooltip("Doses:Q")],
             ).properties(height=max(80, 32 * len(horarios)))
-            st.altair_chart(grafico, width="stretch")
+            st.altair_chart(grafico, width="stretch", theme=None)
             html('<div class="dc dc-legenda">' + "".join(
-                f'<span><i style="background:{c}"></i>{t}</span>' for t, c in CORES_HORARIO.items()) + '</div>')
+                f'<span><i style="background:{c}"></i>{t}</span>' for t, c in _cores_horario().items()) + '</div>')
             with st.expander("Ver os números"):
                 st.dataframe(pd.DataFrame([{"Horário": h.horario, "Programadas": h.programadas,
                                             "Com atraso": h.atrasadas, "Sem registro": h.sem_registro}
                                            for h in horarios]), hide_index=True, width="stretch")
 
     with st.container(key="card_painel_faltas"):
-        st.subheader("Doses não registradas")
+        secao("Doses não registradas")
         dias = indicadores.nao_registradas_por_dia(regs)
         if not dias:
             st.write("Todas as doses do período tiveram registro.")
         else:
-            st.caption("Por dia, do mais recente. As recusas (não tomadas, com motivo) aparecem à parte.")
+            st.caption("Por dia, do mais recente. As doses marcadas como não tomadas (com motivo) aparecem à parte.")
 
             def mostrar(lista):
                 for d, sem, rec in lista:
                     itens = "".join(f'<li>{r.horario} · {e(r.med.nome_completo)}</li>'
                                     for r in sorted(sem, key=lambda r: r.horario))
-                    itens += "".join(f'<li>{r.horario} · {e(r.med.nome_completo)} {chip("Recusada: " + r.recusa, "")}</li>'
+                    itens += "".join(f'<li>{r.horario} · {e(r.med.nome_completo)} {status_badge(f"{est.NAO_TOMADA}: {r.recusa}", "mu")}</li>'
                                      for r in sorted(rec, key=lambda r: r.horario))
                     html(f'<div class="dc" style="margin:.35rem 0"><b>{d:%d/%m} ({SEMANA[d.weekday()]})</b>'
                          f'<ul style="margin:.15rem 0 0;padding-left:1.2rem">{itens}</ul></div>')
@@ -379,15 +396,15 @@ def _painel(repo, perfil: Perfil, meds, adesao, ind, sinais, n: int, inicio, dia
 
     nomes, _ = _pessoas(repo)
     with st.container(key="card_painel_autores"):
-        st.subheader("Paciente e cuidadores")
+        secao("Paciente e cuidadores")
         autores = indicadores.por_autor(regs, sinais, nomes)
         if not autores:
             st.write("Nenhum registro no período.")
         else:
             st.caption("Quem fez os registros no período. Pontualidade = doses marcadas por essa pessoa "
                        "até 1 hora antes ou depois do horário.")
-            st.dataframe(pd.DataFrame([{"Quem registrou": a.quem, "Doses tomadas": a.doses,
-                                        "Pontualidade": a.pontualidade, "Recusas": a.recusas, "Medidas": a.medidas}
+            st.dataframe(pd.DataFrame([{"Quem registrou": a.quem, "Doses registradas": a.doses,
+                                        "Pontualidade": a.pontualidade, "Marcadas como não tomadas": a.recusas, "Medidas": a.medidas}
                                        for a in autores]),
                          hide_index=True, width="stretch",
                          column_config={"Pontualidade": st.column_config.NumberColumn(format="%d%%")})
@@ -395,7 +412,7 @@ def _painel(repo, perfil: Perfil, meds, adesao, ind, sinais, n: int, inicio, dia
                 st.caption("Sem informação: registros feitos antes de o app guardar quem registrou.")
 
     with st.container(key="card_painel_pdf"):
-        st.subheader("Exportar o painel")
+        secao("Exportar o painel")
         st.caption(f"PDF só com os indicadores dos últimos {n} dias: evolução, comparação entre medicamentos, "
                    "horários, doses não registradas e registros do paciente e dos cuidadores. "
                    "Traz só os dados registrados, sem interpretação médica.")
@@ -413,11 +430,10 @@ SEMANA = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
 
 
 # ---------------------------------------------------------------- diário de sintomas
-COR_SINTOMA, COR_DOSE = "#F47230", "#257DE0"
 
 
 def _diario(repo, lista, linhas, meds, nomes, n: int) -> None:
-    st.subheader("Diário de sintomas")
+    secao("Diário de sintomas")
     st.caption("Tontura, náusea, dor de cabeça… Anote o que sentiu, com a intensidade de 0 a 10.")
     if st.button("Registrar sintoma", icon=":material/add:", width="stretch", key="sintoma_novo"):
         registrar_sintoma(repo)
@@ -429,7 +445,7 @@ def _diario(repo, lista, linhas, meds, nomes, n: int) -> None:
         return
 
     html('<div class="dc" style="display:flex;flex-wrap:wrap;gap:.4rem;margin:.3rem 0">' + "".join(
-        chip(f"{r.sintoma} · {r.vezes}x · média {str(r.media).replace('.', ',')}") for r in sintomas.resumo(lista))
+        status_badge(f"{r.sintoma} · {r.vezes}x · média {str(r.media).replace('.', ',')}") for r in sintomas.resumo(lista))
          + '</div>')
 
     # Linha do tempo: sintomas e doses registradas, lado a lado
@@ -444,22 +460,22 @@ def _diario(repo, lista, linhas, meds, nomes, n: int) -> None:
                           "Detalhe": f"Programada {l['horario']} · registrada {quando(para_datetime(l['tomado_em']))}"})
     ordem = list(dict.fromkeys(p["Linha"] for p in sorted(pontos, key=lambda p: p["Linha"]))) + sorted(set(nomes_med.values()))
     y = alt.Y("Linha:N", sort=ordem, scale=alt.Scale(domain=ordem),
-              axis=alt.Axis(title=None, labelLimit=130, ticks=False, domain=False, grid=True, gridColor="#EEF2F4"))
+              axis=alt.Axis(title=None, labelLimit=130, ticks=False, domain=False, grid=True, gridColor=_c("chart-grid")))
     x = alt.X("Quando:T", axis=alt.Axis(title=None, format="%d/%m", labelAngle=0, tickCount=5, grid=False))
     dica = [alt.Tooltip("Linha:N", title="O quê"), alt.Tooltip("Quando:T", format="%d/%m %H:%M", title="Quando"),
             alt.Tooltip("Detalhe:N", title="Detalhe")]
     camadas = []
     if doses:
-        camadas.append(alt.Chart(pd.DataFrame(doses)).mark_tick(color=COR_DOSE, thickness=2, size=14, opacity=.85)
+        camadas.append(alt.Chart(pd.DataFrame(doses)).mark_tick(color=_c("chart-1"), thickness=2, size=14, opacity=.85)
                        .encode(x=x, y=y, tooltip=dica))
-    camadas.append(alt.Chart(pd.DataFrame(pontos)).mark_circle(color=COR_SINTOMA, opacity=.95, stroke="white", strokeWidth=1.5)
+    camadas.append(alt.Chart(pd.DataFrame(pontos)).mark_circle(color=_c("chart-2"), opacity=.95, stroke="white", strokeWidth=1.5)
                    .encode(x=x, y=y, size=alt.Size("Intensidade:Q", scale=alt.Scale(domain=[0, 10], range=[40, 420]),
                                                   legend=None), tooltip=dica))
-    html('<p class="dc" style="margin:.7rem 0 0"><b>Sintomas e medicamentos no período</b></p>')
+    html('<p class="dc rel-sub">Sintomas e medicamentos no período</p>')
     st.altair_chart(alt.layer(*camadas).properties(height=34 * len(ordem) + 30).configure_view(stroke=None),
-                    width="stretch")
-    html(f'<div class="dc dc-legenda"><span><i style="background:{COR_SINTOMA};border-radius:50%"></i>'
-         f'Sintoma (maior = mais intenso)</span><span><i style="background:{COR_DOSE};width:3px;border-radius:1px">'
+                    width="stretch", theme=None)
+    html(f'<div class="dc dc-legenda"><span><i style="background:{_c("chart-2")};border-radius:50%"></i>'
+         f'Sintoma (maior = mais intenso)</span><span><i style="background:{_c("chart-1")};width:3px;border-radius:1px">'
          f'</i>Dose registrada</span></div>')
     st.caption(sintomas.AVISO)
 
@@ -472,7 +488,7 @@ def _diario(repo, lista, linhas, meds, nomes, n: int) -> None:
         meds_txt = ", ".join(s.medicamentos) or "nenhum informado"
         c1.markdown(
             f'<div class="dc"><p style="margin:0"><b style="font-size:1.1rem">{e(s.sintoma)}</b> '
-            f'{chip(f"{s.intensidade}/10", "bad" if s.intensidade >= 7 else "wa" if s.intensidade >= 4 else "")}</p>'
+            f'{status_badge(f"{s.intensidade}/10", "bad" if s.intensidade >= 7 else "wa" if s.intensidade >= 4 else "")}</p>'
             f'<p class="dc-mu" style="margin:0;font-size:.9rem">{quando(s.inicio)} · duração: {e(s.nome_duracao.lower())}'
             f' · {e(indicadores.rotulo_autor(s.registrado_por, s.registrado_via, nomes))}</p>'
             f'<p style="margin:.2rem 0 0;font-size:.9rem">Remédios em uso: {e(meds_txt)}</p>'
@@ -490,7 +506,7 @@ def _diario(repo, lista, linhas, meds, nomes, n: int) -> None:
 
 # ---------------------------------------------------------------- injeções
 def _injecoes(repo, meds, aplicacoes, nomes) -> None:
-    st.subheader("Injeções e locais de aplicação")
+    secao("Injeções e locais de aplicação")
     if aplicacoes is None:
         st.caption("Ainda não configurado: rode o arquivo database/19_injecoes.sql no Supabase.")
         return
@@ -526,7 +542,7 @@ def _injecoes(repo, meds, aplicacoes, nomes) -> None:
             with st.expander(f"Histórico de aplicações ({len(lista)})"):
                 for a in lista[:15]:
                     c1, c2 = st.columns([5, 1], vertical_alignment="center")
-                    marca = chip("Antes do intervalo", "wa") if a.id in repetidas else ""
+                    marca = status_badge("Antes do intervalo", "wa") if a.id in repetidas else ""
                     c1.markdown(f'<div class="dc"><b>{a.aplicado_em:%d/%m %H:%M}</b> · {e(a.onde)} {marca}<br>'
                                 f'<span class="dc-mu" style="font-size:.88rem">'
                                 f'{e(indicadores.rotulo_autor(a.registrado_por, a.registrado_via, nomes))}'
